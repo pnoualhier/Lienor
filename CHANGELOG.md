@@ -7,6 +7,48 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Non publié] — 2026-12-31
 
+### Clôture de pré-validation V1.5 et préparation à la production
+
+#### Corrections et tests
+- **Commit `4b8548d` — consolidation de la pré-validation** : machine à états asynchrone pour
+  la sauvegarde des clés Matrix, cache hors ligne v2 sans métadonnées cryptographiques média,
+  purge des timelines v1, trousseau d’albums scopé par `(ownerId, albumId)`, refus fail-closed
+  des médias en clair, ACL albums/avatars et nettoyage des sessions 401.
+- **Tests Playwright et infrastructure** : ajout de la configuration Chromium, de tests de routes
+  avec API mockée et de tests IndexedDB réels ; correction de la génération des clés Synapse et
+  des permissions du volume `media_store`. Le scénario d’intégration vérifie aussi les identifiants média
+  modifiés et le rejet d’un jeton révoqué.
+- **Preuves exécutées** : 27 tests frontend, 70 tests backend, 9 tests Playwright, TypeScript,
+  build PWA et contrôles statiques réussis. Le scénario Matrix réel conserve 14 PASS, 0 FAIL et
+  3 LIMITATION pour l’ACL média.
+
+#### CI et documentation de clôture
+- **Commits `aa12242` et `0386e8a`** : publication des preuves CI et des rapports de validation
+  de production. Les runs `53033261727`, `53033466906` et `53044190361` sont verts ; le run de
+  base `53026331749` l’est également.
+- **README** : ajout d’un guide de test desktop/mobile, du preview PWA sur `127.0.0.1:4173`,
+  des prérequis HTTPS pour mobile et des liens vers les nouveaux rapports.
+- **Nouveaux documents** : grilles Android/iOS, recette Debian/TLS et sauvegardes, validation Web
+  Push, validation des messages vocaux, analyse ACL Synapse et rapport final de préparation à la
+  production.
+- **Artefacts de test** : le build PWA est produit dans `dist/`, avec preview HTTP et Chromium
+  vérifiés. Aucun de ces artefacts — release GitHub, `.deb` ou APK — n’est fourni ; le preview
+  statique ne remplace pas la stack complète.
+- **Mise à jour documentaire courante** : alignement du `README.md`, de `CONTEXT.md` et de ce
+  changelog sur les commits, les runs et les limites de validation publiés, sans modification
+  applicative.
+
+#### Limites de validation documentées
+- **Web Push** : seul `/notifications/test` appelle `pywebpush` dans le backend inspecté ; aucun
+  déclencheur Matrix → Push événementiel n’est implémenté. Le parcours B → A est donc en échec,
+  indépendamment des essais sur appareils réels encore impossibles.
+- **ACL médias Synapse** : MSC3916 authentifie le jeton sans contrôler l’appartenance au salon.
+  La recommandation B consiste en protections serveur complémentaires, conditionnelle à un
+  modèle fermé avec E2EE uniquement et à l’absence de médias en clair.
+- **Validations restantes** : appareils Android/iOS physiques, Debian/TLS réel, Web Push réel,
+  parcours vocal complet entre deux utilisateurs et sauvegarde hors site ne sont pas validés.
+  Le verdict le plus récent est **FEU ROUGE**.
+
 ### Identité visuelle & documentation
 - **Nouveau logo PWA installé** : création de l’emblème Lienor (toit protecteur + anneaux entrelacés albâtre `#F7F7F5` et or brossé `#D8B978` sur fond pin profond `#1E4C42`) décliné en :
   - `public/pwa-192x192.png` (`192×192`)

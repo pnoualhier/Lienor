@@ -20,15 +20,15 @@
 
 ---
 
-> 🛡️ **État du projet — clôture de la pré-validation V1.5**
+> 🛡️ **État du projet — V1.5, préparation à la production**
 >
-> La base `38a8569` et le commit de correctifs `4b8548d` ont une CI GitHub Actions verte
-> (runs `53026331749` et `53033261727`). Les correctifs ont été testés localement et dans un
-> laboratoire Synapse/PostgreSQL/Chromium isolé.
+> Le commit publié `0386e8a` est vert sur la CI GitHub Actions (run `53044190361`, quatre jobs).
+> Les correctifs de clôture `4b8548d` et les runs précédents restent documentés dans le changelog.
 > Les tests unitaires, Playwright avec API mockée et le build ne remplacent pas les validations
 > sur Debian/TLS de production, les appareils Android/iOS physiques, Web Push réel ou l’ACL
-> Matrix par salon. Voir le [rapport de préparation production](docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md)
-> pour les preuves et réserves les plus récentes.
+> Matrix par salon. Le [rapport de préparation production](docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md)
+> est la référence la plus récente et son verdict est **FEU ROUGE** tant que le déclencheur
+> Web Push événementiel et les validations réelles restent non résolus.
 
 ---
 
@@ -56,7 +56,7 @@
 | 💬 **Messagerie E2EE** | Salons directs et groupes, réponses, éditions, réactions, suppressions, recherche locale, pagination — échanges Alice/Bob et SAS validés en laboratoire SDK/Chromium ; validation physique restante | `matrix-js-sdk` + Matrix Rust Crypto ; envoi bloqué si non chiffré ; SAS/SSSS validés en laboratoire, validation production/physique restante |
 | 📎 **Médias & vocaux** | Photos, vidéos, PDF/fichiers et messages vocaux enregistrés dans le navigateur — chiffrement/déchiffrement image, document et audio validés en laboratoire ; tests mobiles restants | Chiffrement client `AES-256-CTR` + `SHA-256` (`EncryptedFile` v2) ; MSC3916 testé : jeton requis mais pas d’ACL par salon, ciphertext seulement sans métadonnées E2EE |
 | 🔑 **Clés & appareils** | Vérification croisée SAS, sauvegarde SSSS + clé de récupération base58 et gestion d’appareils — SAS, restauration et révocation validés en laboratoire ; appareils physiques restants | Clés privées stockées localement ; restauration et vérification croisée validées en laboratoire, test physique restant |
-| 📲 **PWA & hors ligne** | Manifest standalone, icônes, file d’attente hors ligne, alertes opaques et test Web Push direct | Repli local implémenté ; push événementiel/Sygnal non déployé ; test navigateur VAPID réel restant à exécuter |
+| 📲 **PWA & hors ligne** | Manifest standalone, icônes, file d’attente hors ligne, alertes opaques et test Web Push direct | Repli local implémenté ; aucun déclencheur Matrix → Push serveur dans le dépôt ; validation Web Push réelle non validée |
 | 🏠 **Espace familial** | Profils enrichis, anniversaires, liens de parenté, confidentialité granulaire | Module activable/désactivable via le registre serveur (`require_module_enabled`) |
 | 🖼️ **Albums privés** | Création d’albums, photos/vidéos, commentaires, réactions, tri chronologique/événement | Chiffrement côté client **`AES-256-GCM`** avant stockage sur `lienor_albums` |
 | 📅 **Agenda & services** | Calendrier familial partagé et outils d’organisation (listes, tâches) | Désactivés proprement côté API et interface lorsqu’ils sont coupés |
@@ -205,8 +205,8 @@ connectent pas à PostgreSQL/Synapse et ne valident pas les notifications Push r
 
 **Résultats de clôture sur l’état local** : `bun test` 27/27, `pytest -q` 70/70,
 TypeScript frontend et tests E2E, Playwright Chromium 9/9 et build PWA réussis.
-La CI du commit de correctifs `4b8548d` est verte (run `53033261727`) ; le commit de
-finalisation de ce rapport aura son propre run distant.
+La CI du commit publié `0386e8a` est verte (run `53044190361`, quatre jobs) ; les runs
+`53033261727` et `53033466906` confirment les étapes précédentes.
 
 ### Validations restant à exécuter sur une infrastructure réelle
 
@@ -214,12 +214,13 @@ finalisation de ce rapport aura son propre run distant.
 - automatisation et restauration hors site des sauvegardes, sans confondre base et clés E2EE ;
 - Web Push VAPID avec réception effective sur navigateur/PWA, y compris Android et iOS ;
 - envoi, réception, déchiffrement et lecture croisée des messages vocaux sur mobile ;
+- implémentation et validation du déclencheur serveur Matrix → Web Push, absent du dépôt inspecté ;
 - parcours SAS/SSSS, multi-appareils et révocation sur deux appareils physiques ;
 - contrôle de l’ACL Matrix par salon : Synapse renvoie encore le ciphertext à un non-membre
   authentifié connaissant le MXC, sans les métadonnées `EncryptedFile` du clair.
 
 Ces points ne sont pas déclarés validés par les tests unitaires du dépôt. Le détail et le
-verdict sont dans `docs/releases/V1.5_FINAL_VALIDATION.md`.
+verdict les plus récents sont dans [`docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md`](docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md).
 
 ---
 

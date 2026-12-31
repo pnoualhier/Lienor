@@ -72,14 +72,16 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 
 ---
 
-## 5. État actuel (pré-validation V1 — parties 1/2 et 2/2)
+## 5. État actuel (clôture V1.5 et préparation à la production)
 
 - **Modules présents** : socle technique, authentification/invitations/MFA/RBAC, messagerie Matrix, PWA/hors ligne, notifications directes, vocaux, registre de modules, `family_space`, `albums`, `calendar` et `organization`.
-- **Corrections de clôture** : CI workflow, permissions FastAPI, isolation des abonnements push, gardes RBAC, sessions frontend/401, purges IndexedDB, clés d’albums scopées et scripts de déploiement. La publication et la CI du commit de clôture sont tracées dans le rapport de release.
+- **Correctifs de clôture (`4b8548d`)** : machine à états asynchrone pour la sauvegarde des clés, cache hors ligne v2 sans métadonnées média, trousseau d’albums scopé par propriétaire, refus fail-closed des médias en clair, ACL albums/avatars, nettoyage des sessions 401, tests Playwright et corrections des scripts Synapse. Les détails sont dans `docs/releases/V1.5_FINAL_VALIDATION.md`.
 - **Corrections partie 2/2** : blocage des messages/médias en clair dans un salon E2EE, propagation des erreurs de purge à la déconnexion, garde-fou SSSS existant, template Synapse valide (`deny`, whitelist de fédération vide) et base Matrix en collations `C`.
-- **Tests exécutés sur l’état de clôture** : `bun test` 27/27 (69 assertions), `pytest -q` 70/70, TypeScript frontend et E2E, Playwright Chromium 9/9, build PWA, Compose, template Synapse et `actionlint` réussis. Les tests E2EE de laboratoire sont détaillés dans `docs/encryption/E2EE_DESIGN.md`.
-- **CI distante** : la base `38a8569` est verte (`53026331749`) et le commit de correctifs `4b8548d` est vert (`53033261727`, quatre jobs). Le commit de finalisation du rapport aura son propre run.
-- **Validé en laboratoire de clôture** : Synapse 1.140/PostgreSQL 17, Alice/Bob/Eve avec Rust Crypto, médias chiffrés, identifiants modifiés/jeton révoqué, séquence réelle d’état de backup et Chromium/IndexedDB. Les restaurations Compose/PostgreSQL/Alembic ont aussi été testées dans des bases isolées. **Non validé sur production/physique** : Debian/TLS réel, migrations sur copie réelle, tests mobile, réception Web Push réelle, parcours vocal complet et sauvegarde automatisée. La limite MSC3916 (pas d’ACL par salon) reste documentée.
+- **Tests et preuves** : `bun test` 27/27 (69 assertions), `pytest -q` 70/70, TypeScript frontend et E2E, Playwright Chromium 9/9, build PWA, Compose, template Synapse et `actionlint` réussis. Le scénario Matrix de laboratoire donne 14 PASS, 0 FAIL et 3 LIMITATION ; le preview PWA local a aussi été vérifié en HTTP et dans Chromium.
+- **CI distante** : le commit publié `0386e8a` est vert avec le run `53044190361` (quatre jobs). Les runs `53033261727` (`4b8548d`), `53033466906` (`aa12242`) et `53026331749` (base `38a8569`) sont également verts.
+- **Validation de production** : le [rapport le plus récent](docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md) conserve le verdict **FEU ROUGE**. Les validations physiques Android/iOS, Debian/TLS réel, Web Push réel, parcours vocal complet et sauvegardes hors site ne sont pas effectués. Le déclencheur serveur Matrix → Web Push est absent du dépôt inspecté ; l’ACL média Synapse est analysée dans `docs/security/SYNAPSE_MEDIA_ACL_ANALYSIS.md`.
+- **Outils de test** : le build PWA est dans `dist/` et peut être servi avec `bun run preview --host 127.0.0.1 --port 4173 --strictPort`. Le preview statique ne démarre pas le backend. Pour mobile, utiliser une stack complète en HTTPS ; aucun de ces artefacts — release GitHub,
+`.deb` ou APK — n’est fourni.
 
 ---
 
@@ -87,6 +89,8 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 
 - **Cache hors ligne (`lienor-offline-cache` v2)** : stocke jusqu’à 150 messages déchiffrés en clair en IndexedDB pour la lecture hors connexion, mais exclut les objets média et leurs clés/IV/hash ; les timelines v1 sont purgés lors de la migration. La purge est tentée à la déconnexion et une suppression bloquée est signalée. Les copies déjà déchiffrées/exportées ne sont pas recallables.
 - **Clés d’albums locales** : la base v2 isole les clés par `(ownerId, albumId)` et écarte les anciennes entrées non scopées, mais les clés brutes restent extractibles sur l’appareil ; elles ne sont pas des `CryptoKey` non extractibles.
+- **Web Push événementiel** : seul `POST /api/v1/notifications/test` appelle `pywebpush` dans le backend inspecté. Aucun consommateur Matrix/Sygnal ne déclenche l’envoi après un message ; le repli local opaque ne constitue pas un Push serveur.
+- **ACL médias Synapse** : MSC3916 exige un jeton mais ne vérifie pas l’appartenance au salon. Un non-membre authentifié peut obtenir le ciphertext avec un MXC connu ; le clair E2EE reste protégé sans les métadonnées `EncryptedFile`. La recommandation B est conditionnelle au modèle de confiance et à l’absence de médias en clair.
 - **Avatars de groupe Matrix (`m.room.avatar`)** : authentifiés MSC3916 mais non chiffrés E2EE (contrainte du protocole Matrix pour l’état de salon).
 - **Réactions mises en file hors ligne** : `flushOfflineQueue` appelle `toggleReaction(..., null)` sans connaître un éventuel identifiant de réaction existant sur le serveur (risque mineur de doublon à la reconnexion).
 - **Inscription & Synapse** : le provisioning `synapse.provision_user` précède `db.commit()` ; un échec DB rare après coup laisserait un compte Matrix orphelin.
@@ -101,6 +105,9 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 bun install --frozen-lockfile
 bun run lint && bun run lint:e2e && bun test && bun run test:e2e && bun run build
 
+# PWA statique — interface seule, pas de backend
+bun run preview --host 127.0.0.1 --port 4173 --strictPort
+
 # Backend (environnement de test dédié)
 cd backend && python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
@@ -113,3 +120,6 @@ ENVIRONMENT='development' pytest -q
 docker compose up -d --build
 ./deploy/scripts/verify-stack.sh
 ```
+
+Le preview PWA ne sert que `dist/`. Pour les conversations, les médias, le microphone ou
+Web Push sur mobile, utiliser la stack Debian complète avec un domaine HTTPS de test.
