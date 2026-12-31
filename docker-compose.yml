@@ -67,18 +67,28 @@ services:
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_APP_USER}:${POSTGRES_APP_PASSWORD}@postgres-app:5432/${POSTGRES_APP_DB}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_APP_USER}:${POSTGRES_APP_PASSWORD}@postgres-app:5432/${POSTGRES_APP_DB:-lienor_app}
       SYNAPSE_INTERNAL_URL: http://synapse:8008
       SYNAPSE_SERVER_NAME: ${SYNAPSE_SERVER_NAME:-${LIENOR_DOMAIN}}
       SYNAPSE_ADMIN_ACCESS_TOKEN: ${SYNAPSE_ADMIN_ACCESS_TOKEN:-}
       PUBLIC_APP_URL: https://${LIENOR_DOMAIN}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_LOCKOUT_MINUTES: ${LOGIN_LOCKOUT_MINUTES:-15}
       AVATAR_STORAGE_DIR: /data/avatars
+      AVATAR_MAX_BYTES: ${AVATAR_MAX_BYTES:-2097152}
+      ALBUM_STORAGE_DIR: ${ALBUM_STORAGE_DIR:-/data/albums}
+      ALBUM_MAX_BYTES: ${ALBUM_MAX_BYTES:-52428800}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:${CADDY_ACME_EMAIL}}
       CORS_ALLOWED_ORIGINS: https://${LIENOR_DOMAIN}
       LIENOR_ADMIN_API_TOKEN: ${LIENOR_ADMIN_API_TOKEN:?LIENOR_ADMIN_API_TOKEN must be set in .env}
       RUN_MIGRATIONS: "true"
     volumes:
       - lienor_avatars:/data/avatars
+      - lienor_albums:/data/albums
     depends_on:
       postgres-app:
         condition: service_healthy
@@ -87,6 +97,7 @@ services:
     networks:
       - lienor_app
       - lienor_db_app
+      - lienor_egress
     mem_limit: 512m
     logging:
       driver: json-file
@@ -177,6 +188,8 @@ services:
 networks:
   lienor_edge:
     driver: bridge
+  lienor_egress:
+    driver: bridge
   lienor_app:
     driver: bridge
     internal: true
@@ -193,5 +206,6 @@ volumes:
   synapse_config:
   synapse_media:
   lienor_avatars:
+  lienor_albums:
   postgres_app_data:
   postgres_matrix_data:

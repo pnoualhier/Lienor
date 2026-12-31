@@ -1,5 +1,5 @@
 import { Mic, Paperclip, Send, ShieldAlert, Smile, X } from 'lucide-react';
-import { useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { formatFileSize } from '../../matrix/encryptedMedia.ts';
 import { MAX_ATTACHMENT_BYTES, QUICK_REACTIONS, type TimelineMessage } from '../../matrix/types.ts';
 import { VoiceRecorder } from './VoiceRecorder.tsx';
@@ -30,12 +30,14 @@ export function MessageComposer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastEditIdRef = useRef<string | null>(null);
 
-  if (editing && lastEditIdRef.current !== editing.eventId) {
-    lastEditIdRef.current = editing.eventId;
-    setText(editing.body);
-  } else if (!editing && lastEditIdRef.current !== null) {
-    lastEditIdRef.current = null;
-  }
+  useEffect(() => {
+    if (editing && lastEditIdRef.current !== editing.eventId) {
+      lastEditIdRef.current = editing.eventId;
+      setText(editing.body);
+    } else if (!editing && lastEditIdRef.current !== null) {
+      lastEditIdRef.current = null;
+    }
+  }, [editing]);
 
   // HARD SECURITY GUARD: never allow composing/sending in an unencrypted room.
   if (!isEncrypted) {

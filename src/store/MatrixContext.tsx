@@ -166,14 +166,16 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
           await removeQueuedOperation(item.id);
         } catch (err) {
           const nextAttempts = item.attempts + 1;
-          if (nextAttempts >= 5) {
-            await removeQueuedOperation(item.id);
-          } else {
-            await updateQueuedOperation({
-              ...item,
-              attempts: nextAttempts,
-              lastError: err instanceof Error ? err.message : 'Erreur d’envoi',
-            });
+          const errMessage = err instanceof Error ? err.message : 'Erreur d’envoi';
+          await updateQueuedOperation({
+            ...item,
+            attempts: nextAttempts,
+            lastError: errMessage,
+          });
+          if (nextAttempts >= 5 && mountedRef.current) {
+            setError(
+              `Une action en attente hors ligne a échoué après ${nextAttempts} tentatives (${errMessage}). Vérifiez la connexion et le chiffrement.`,
+            );
           }
         }
       }
@@ -441,7 +443,7 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
       stopActiveClient();
       clientRef.current = null;
     };
-  }, [attemptRestore]);
+  }, [attemptRestore, flushOfflineQueue]);
 
   const loginMatrix = useCallback(
     async (params: {

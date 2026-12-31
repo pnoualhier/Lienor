@@ -19,8 +19,8 @@ COPY app ./app
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 
 RUN chmod +x /app/docker-entrypoint.sh \
-    && mkdir -p /data/avatars \
-    && chown -R appuser:appgroup /app /data/avatars
+    && mkdir -p /data/avatars /data/albums \
+    && chown -R appuser:appgroup /app /data/avatars /data/albums
 
 USER appuser
 

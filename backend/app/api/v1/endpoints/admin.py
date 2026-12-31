@@ -170,6 +170,11 @@ async def reactivate_member(
     target = res.scalar_one_or_none()
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membre introuvable.")
+    if target.role in ("owner", "admin") and "roles:assign_admin" not in context.permissions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul un propriétaire peut réactiver un administrateur ou propriétaire.",
+        )
 
     target.status = "active"
     target.suspended_at = None
@@ -210,6 +215,11 @@ async def issue_password_reset(
     target = res.scalar_one_or_none()
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membre introuvable.")
+    if target.role in ("owner", "admin") and "roles:assign_admin" not in context.permissions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul un propriétaire peut réinitialiser le mot de passe d’un administrateur ou propriétaire.",
+        )
 
     settings = get_settings()
     raw_token = generate_secure_token(32)
@@ -303,6 +313,11 @@ async def admin_list_member_devices(
     target = res_member.scalar_one_or_none()
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membre introuvable.")
+    if target.role in ("owner", "admin") and "roles:assign_admin" not in _context.permissions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul un propriétaire peut consulter les appareils d’un administrateur ou propriétaire.",
+        )
 
     now = datetime.now(timezone.utc)
     res_sessions = await db.execute(
@@ -367,6 +382,11 @@ async def admin_revoke_member_devices(
     target = res.scalar_one_or_none()
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membre introuvable.")
+    if target.role in ("owner", "admin") and "roles:assign_admin" not in context.permissions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul un propriétaire peut révoquer les appareils d’un administrateur ou propriétaire.",
+        )
 
     revoked_sessions = await revoke_all_member_sessions(
         db, target.id, reason="admin_revoked_all"

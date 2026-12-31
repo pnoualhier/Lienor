@@ -147,8 +147,11 @@ async function apiJson<T>(path: string, accessToken: string, init?: RequestInit)
     },
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new Error(body?.detail ?? `Erreur serveur (${response.status})`);
+    const body = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+      detail?: string;
+    } | null;
+    throw new Error(body?.error?.message ?? body?.detail ?? `Erreur serveur (${response.status})`);
   }
   return (await response.json()) as T;
 }

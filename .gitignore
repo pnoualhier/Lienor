@@ -6,6 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+!deploy/.env.docker.example
 __pycache__/
 *.py[cod]
 .pytest_cache/

@@ -436,6 +436,11 @@ async def consume_password_reset(
         )
 
     reset_entry, member = row
+    if member.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ce compte familial est suspendu ou désactivé.",
+        )
     if reset_entry.used_at is not None or reset_entry.expires_at <= now:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -81,8 +81,11 @@ export function ModulesProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ enabled }),
       });
       if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-        throw new Error(body?.detail ?? `Erreur serveur (${response.status})`);
+        const body = (await response.json().catch(() => null)) as {
+          error?: { message?: string };
+          detail?: string;
+        } | null;
+        throw new Error(body?.error?.message ?? body?.detail ?? `Erreur serveur (${response.status})`);
       }
       await refreshModules();
     },

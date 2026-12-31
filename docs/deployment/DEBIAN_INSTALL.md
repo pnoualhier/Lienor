@@ -67,14 +67,15 @@ cd /opt/lienor
 
 chmod +x deploy/scripts/init-env.sh deploy/scripts/verify-stack.sh
 ./deploy/scripts/init-env.sh lienor.votredomaine.tld admin@votredomaine.tld
+./deploy/scripts/init-env.sh --check
 ```
 
 Ce script :
-1. Génère un fichier `.env` (aligné sur le modèle `deploy/.env.docker.example`) avec des secrets aléatoires forts (`openssl rand`), permissions `600`, ignoré par Git.
-2. Génère `homeserver.yaml` et `log.config` dans le volume Docker persistant `synapse_config`.
-3. Crée la clé de signature unique `<domaine>.signing.key` (permissions `600`, UID `991:991`).
+1. Génère un fichier `.env` (aligné sur le modèle `deploy/.env.docker.example`) avec des secrets aléatoires forts (`openssl rand`), permissions `600`, ignoré par Git (incluant `ALBUM_STORAGE_DIR`, `AVATAR_STORAGE_DIR`, `VAPID_*` et les paramètres de session).
+2. Refuse d’écraser un `.env` existant ; l’option `--check` vérifie la présence de toutes les variables indispensables sans afficher aucun secret.
+3. Génère `homeserver.yaml` et `log.config` dans le volume Docker persistant `synapse_config` et crée la clé de signature unique `<domaine>.signing.key` (permissions `600`, UID `991:991`).
 
-> **Important** : Ne committez jamais `.env` ni les fichiers `*.signing.key`. Conservez une copie chiffrée du `.env` et de la clé de signature dans votre gestionnaire de mots de passe / coffre de sauvegarde hors site.
+> **Important** : Ne committez jamais `.env` ni les fichiers `*.signing.key`. Conservez une copie chiffrée du `.env` et de la clé de signature dans votre gestionnaire de mots de passe / coffre de sauvegarde hors site. Le fichier `.env.example` à la racine concerne uniquement l’aperçu web ; le déploiement Debian utilise `deploy/.env.docker.example`.
 
 ---
 
@@ -158,15 +159,23 @@ Ce script contrôle :
 7. La désactivation de l’inscription publique Matrix (`/_matrix/client/v3/register` → `403`).
 8. La persistance après redémarrage des services.
 
-Vérifiez également sur Debian les tests backend et le RBAC :
+L’image de production `backend` n’embarque pas `pytest` (dépendances séparées dans `backend/requirements-dev.txt`). Pour exécuter les tests backend sur Debian ou en CI, utilisez un environnement virtuel dédié :
 
 ```bash
-# Tests unitaires et fonctionnels backend
-docker compose exec backend pytest -q
+# Tests unitaires backend (environnement de dev/test isolé)
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest -q
+cd ..
 
 # Vérifier qu'une route d'administration refuse tout accès non authentifié (HTTP 401)
 curl -s -o /dev/null -w "%{http_code}\n" "https://$(grep ^LIENOR_DOMAIN .env | cut -d= -f2 | tr -d '"')/api/v1/admin/members"
 ```
+
+### Notifications Web Push (optionnel — clés VAPID)
+
+Pour activer les notifications Web Push opaques, générez une paire de clés EC P-256 dédiée (depuis le conteneur backend qui embarque `cryptography`), puis renseignez `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` dans `.env` et relancez `docker compose up -d backend`. Le réseau `lienor_egress` permet uniquement les appels HTTPS sortants vers les services push sans exposer de port entrant sur le backend.
 
 ---
 
@@ -189,9 +198,52 @@ docker compose up -d --build
 
 ---
 
-## 9. Dépannage rapide
+## 9. Sauvegarde et restauration
+
+### Données critiques à sauvegarder
+
+- Base applicative PostgreSQL `postgres-app` (`lienor_app`).
+- Base Matrix PostgreSQL `postgres-matrix` (`synapse_db`).
+- Volume `synapse_config` (contient `homeserver.yaml` et surtout `<domaine>.signing.key`, indispensable pour la validité de l’instance Synapse).
+- Volume `synapse_media` (médias chiffrés et authentifiés Matrix).
+- Volumes `lienor_avatars` et `lienor_albums` (avatars et médias d’albums chiffrés côté client).
+- Fichier `.env` (chiffré hors serveur, notamment `MFA_ENCRYPTION_KEY`, `SYNAPSE_ADMIN_ACCESS_TOKEN`, `LIENOR_ADMIN_API_TOKEN`, clés `VAPID_*`).
+
+> **Note E2EE** : les clés cryptographiques privées des conversations et les clés de récupération base58 ne sont **jamais** stockées sur le serveur. Chaque membre doit conserver sa clé de récupération hors ligne dans un gestionnaire de mots de passe.
+
+### Sauvegarde à chaud (exemple)
+
+```bash
+BACKUP_DIR="/var/backups/lienor/$(date +%Y%m%d-%H%M)"
+mkdir -p "$BACKUP_DIR" && chmod 700 "$BACKUP_DIR"
+
+# Dumps SQL des deux bases isolées
+docker compose exec -T postgres-app pg_dump -U "$(grep ^POSTGRES_APP_USER .env | cut -d= -f2 | tr -d '"')" -Fc "$(grep ^POSTGRES_APP_DB .env | cut -d= -f2 | tr -d '"')" > "$BACKUP_DIR/lienor_app.dump"
+docker compose exec -T postgres-matrix pg_dump -U "$(grep ^POSTGRES_MATRIX_USER .env | cut -d= -f2 | tr -d '"')" -Fc "$(grep ^POSTGRES_MATRIX_DB .env | cut -d= -f2 | tr -d '"')" > "$BACKUP_DIR/synapse_db.dump"
+
+# Archive des volumes persistants (à effectuer idéalement après docker compose stop pour cohérence totale)
+for vol in synapse_config synapse_media lienor_avatars lienor_albums; do
+  docker run --rm -v "lienor_${vol}:/from:ro" -v "$BACKUP_DIR:/to" alpine tar -czf "/to/${vol}.tar.gz" -C /from .
+done
+
+# Copier .env séparément vers un coffre chiffré hors site (ex. restic/borg/age)
+cp .env "$BACKUP_DIR/env.backup" && chmod 600 "$BACKUP_DIR/env.backup"
+```
+
+### Restauration sur un nouveau serveur Debian
+
+1. Cloner le dépôt, restaurer `.env` (`chmod 600`).
+2. Restaurer les volumes `synapse_config`, `synapse_media`, `lienor_avatars` et `lienor_albums` dans les volumes Docker nommés avant le démarrage de Synapse et du backend.
+3. Démarrer uniquement `postgres-app` et `postgres-matrix` (`docker compose up -d postgres-app postgres-matrix`), attendre l’état `healthy`.
+4. Restaurer les dumps avec `pg_restore --clean --if-exists` dans chaque base dédiée.
+5. Lancer la pile complète (`docker compose up -d`), exécuter `./deploy/scripts/verify-stack.sh` et vérifier un login + déchiffrement d’un ancien message depuis un appareil déjà vérifié ou avec la clé de récupération.
+
+---
+
+## 10. Dépannage rapide
 
 - **Le certificat TLS échoue** : vérifiez le DNS (`dig lienor.votredomaine.tld`), que les ports `80` et `443` ne sont pas bloqués par la box/hébergeur, et consultez `docker compose logs reverse-proxy`.
 - **Synapse reste en état `unhealthy` ou redémarre** : vérifiez que `postgres-matrix` est `healthy` et que la collation est `C.UTF-8` (`docker compose logs synapse`).
 - **FastAPI renvoie `503` sur `/api/v1/health`** : consultez les champs `checks.database` et `checks.matrix` de la réponse JSON ainsi que `docker compose logs backend`.
 - **Erreur `401` ou `503` sur `/api/v1/system/info`** : assurez-vous que `LIENOR_ADMIN_API_TOKEN` contient au moins 24 caractères dans `.env` et est transmis dans l’en-tête `Authorization: Bearer <jeton>`.
+

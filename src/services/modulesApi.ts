@@ -20,8 +20,11 @@ export async function moduleFetch<T>(
     },
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: string } | null;
-    throw new Error(body?.detail ?? `Erreur serveur (${response.status})`);
+    const body = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+      detail?: string;
+    } | null;
+    throw new Error(body?.error?.message ?? body?.detail ?? `Erreur serveur (${response.status})`);
   }
   if (response.status === 204) {
     return undefined as T;

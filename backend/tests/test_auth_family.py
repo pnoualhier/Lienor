@@ -183,7 +183,7 @@ def test_register_without_invitation_is_rejected():
         },
     )
     assert res.status_code == 403
-    assert "inscription publique" in res.json()["detail"].lower()
+    assert "inscription publique" in res.json()["error"]["message"].lower()
 
 
 def test_register_missing_invitation_field_is_rejected_422():
@@ -217,7 +217,7 @@ def test_register_with_expired_invitation_is_rejected():
     )
     assert res.status_code == 403
     assert inv.status == "expired"
-    assert "expiré" in res.json()["detail"].lower()
+    assert "expiré" in res.json()["error"]["message"].lower()
 
 
 def test_register_with_revoked_invitation_is_rejected():
@@ -235,7 +235,7 @@ def test_register_with_revoked_invitation_is_rejected():
         },
     )
     assert res.status_code == 403
-    assert "révoquée" in res.json()["detail"].lower()
+    assert "révoquée" in res.json()["error"]["message"].lower()
 
 
 def test_register_with_consumed_invitation_is_rejected():
@@ -253,7 +253,7 @@ def test_register_with_consumed_invitation_is_rejected():
         },
     )
     assert res.status_code == 403
-    assert "déjà été utilisée" in res.json()["detail"].lower()
+    assert "déjà été utilisée" in res.json()["error"]["message"].lower()
 
 
 def test_register_with_valid_invitation_provisions_matrix_identity(monkeypatch):

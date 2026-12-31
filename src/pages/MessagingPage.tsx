@@ -76,6 +76,7 @@ export function MessagingPage() {
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -194,9 +195,12 @@ export function MessagingPage() {
 
   const handleSendText = async (text: string) => {
     if (!selectedRoomId) return;
+    setActionError(null);
+    setActionNotice(null);
     if (!selectedRoom?.isEncrypted) {
-      setActionError('Envoi bloqué : cette conversation n’est pas chiffrée.');
-      return;
+      const msg = 'Envoi bloqué : cette conversation n’est pas chiffrée.';
+      setActionError(msg);
+      throw new Error(msg);
     }
     if (!isOnline || !client) {
       if (editing) {
@@ -223,7 +227,7 @@ export function MessagingPage() {
         });
         setReplyTo(null);
       }
-      setActionError('Hors ligne : message placé en file d’attente pour envoi automatique.');
+      setActionNotice('Hors ligne : message placé en file d’attente pour envoi automatique.');
       return;
     }
     if (editing) {
@@ -236,10 +240,13 @@ export function MessagingPage() {
   };
 
   const handleSendAttachment = async (file: File, durationMs?: number) => {
-    if (!client || !selectedRoomId) return;
-    if (!isOnline) {
-      setActionError('L’envoi de fichiers ou de messages vocaux chiffrés nécessite une connexion.');
-      return;
+    setActionError(null);
+    setActionNotice(null);
+    if (!selectedRoomId) return;
+    if (!isOnline || !client) {
+      const msg = 'L’envoi de fichiers ou de messages vocaux chiffrés nécessite une connexion.';
+      setActionError(msg);
+      throw new Error(msg);
     }
     await sendEncryptedAttachmentMessage(client, selectedRoomId, file, undefined, durationMs);
   };
@@ -668,6 +675,15 @@ export function MessagingPage() {
                   placeholder="Recherche locale dans les messages déchiffrés…"
                   className="min-h-[36px] w-full rounded-lg border border-[#D4D9D2] bg-[#F7F7F5] px-3 text-sm dark:border-[#343A36] dark:bg-[#121413]"
                 />
+              </div>
+            )}
+
+            {actionNotice && (
+              <div
+                role="status"
+                className="border-b border-[#D4B483] bg-[#FFF8EB] px-4 py-2 text-xs text-[#5C3D0E] dark:border-[#6B532B] dark:bg-[#2B2214] dark:text-[#F4D9A6]"
+              >
+                {actionNotice}
               </div>
             )}
 

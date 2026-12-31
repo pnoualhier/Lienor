@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   Check,
   CheckCheck,
   Clock,
@@ -252,6 +253,8 @@ export function MessageBubble({
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
               ) : message.deliveryStatus === 'sending' ? (
                 <Clock className="h-3 w-3" aria-hidden="true" />
+              ) : message.deliveryStatus === 'failed' ? (
+                <AlertCircle className="h-3.5 w-3.5 text-[#9E2A2B] dark:text-[#F4B4B5]" aria-hidden="true" />
               ) : (
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
               )}

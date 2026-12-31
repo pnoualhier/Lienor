@@ -14,12 +14,14 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../store/AuthContext.tsx';
+import { useMatrix } from '../store/MatrixContext.tsx';
 import { useModules } from '../store/ModulesContext.tsx';
 import { OfflineIndicator } from './OfflineIndicator.tsx';
 import { PWAUpdateBanner } from './PWAUpdateBanner.tsx';
 
 export function AppShell() {
   const { isAuthenticated, hasPermission, logout } = useAuth();
+  const { session: matrixSession, logoutMatrix } = useMatrix();
   const { isModuleEnabled } = useModules();
   const navigate = useNavigate();
 
@@ -77,6 +79,9 @@ export function AppShell() {
       ];
 
   const handleLogout = async () => {
+    if (matrixSession) {
+      await logoutMatrix(false);
+    }
     await logout();
     navigate('/', { replace: true });
   };

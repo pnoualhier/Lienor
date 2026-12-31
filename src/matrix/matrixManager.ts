@@ -135,11 +135,16 @@ async function initializeSingletonClient(session: StoredMatrixSession): Promise<
 
   void requestPersistentStorage();
 
-  await client.startClient({
-    initialSyncLimit: 30,
-    lazyLoadMembers: true,
-    pendingEventOrdering: 'detached' as never,
-  });
+  try {
+    await client.startClient({
+      initialSyncLimit: 30,
+      lazyLoadMembers: true,
+      pendingEventOrdering: 'detached' as never,
+    });
+  } catch (error) {
+    stopActiveClient();
+    throw error;
+  }
 
   return client;
 }
@@ -179,9 +184,7 @@ export async function loginMatrixWithPassword(params: {
   try {
     const tempClient = createClient({ baseUrl });
     const deviceDisplayName = params.deviceDisplayName?.trim() || formatReadableDeviceName();
-    const userIdentifier = params.usernameOrId.trim().startsWith('@')
-      ? params.usernameOrId.trim()
-      : params.usernameOrId.trim();
+    const userIdentifier = params.usernameOrId.trim();
 
     const loginRes = await tempClient.login('m.login.password', {
       identifier: {
@@ -201,11 +204,13 @@ export async function loginMatrixWithPassword(params: {
       createdAt: new Date().toISOString(),
     };
 
-    await saveMatrixSession(session);
     const client = await initializeSingletonClient(session);
+    await saveMatrixSession(session);
     return { status: 'ok', client, session };
   } catch (error) {
-    if (activeTabLock) {
+    if (activeClient) {
+      stopActiveClient();
+    } else if (activeTabLock) {
       activeTabLock.release();
       activeTabLock = null;
     }

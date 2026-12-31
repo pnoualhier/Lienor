@@ -293,8 +293,11 @@ async def send_test_push(
             )
             sub.last_used_at = now
             sent += 1
-        except Exception:
-            sub.is_active = False
+        except Exception as exc:
+            resp = getattr(exc, "response", None)
+            status_code = getattr(resp, "status_code", None)
+            if status_code in (404, 410):
+                sub.is_active = False
             failed += 1
 
     await db.commit()
