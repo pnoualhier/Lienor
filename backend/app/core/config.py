@@ -47,10 +47,10 @@ class Settings(BaseSettings):
     mfa_encryption_key: str = Field(default="", alias="MFA_ENCRYPTION_KEY")
 
     # Session & authentication security policy
-    session_ttl_hours: int = Field(default=24, alias="SESSION_TTL_HOURS")
-    session_absolute_max_days: int = Field(default=30, alias="SESSION_ABSOLUTE_MAX_DAYS")
+    session_ttl_hours: int = Field(default=24, alias="SESSION_TTL_HOURS", ge=1)
+    session_absolute_max_days: int = Field(default=30, alias="SESSION_ABSOLUTE_MAX_DAYS", ge=1)
     mfa_challenge_ttl_minutes: int = Field(default=5, alias="MFA_CHALLENGE_TTL_MINUTES")
-    invite_default_ttl_hours: int = Field(default=72, alias="INVITE_DEFAULT_TTL_HOURS")
+    invite_default_ttl_hours: int = Field(default=72, alias="INVITE_DEFAULT_TTL_HOURS", ge=1, le=720)
     password_reset_ttl_minutes: int = Field(default=60, alias="PASSWORD_RESET_TTL_MINUTES")
     login_max_attempts: int = Field(default=5, alias="LOGIN_MAX_ATTEMPTS")
     login_lockout_minutes: int = Field(default=15, alias="LOGIN_LOCKOUT_MINUTES")

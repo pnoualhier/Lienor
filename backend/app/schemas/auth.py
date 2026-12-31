@@ -160,7 +160,7 @@ class InvitationCreateRequest(BaseModel):
 
     recipient_label: str = Field(min_length=1, max_length=120)
     intended_role: InviteRoleLiteral = "member"
-    ttl_hours: int = Field(default=72, ge=1, le=720)
+    ttl_hours: int | None = Field(default=None, ge=1, le=720)
 
 
 class InvitationItem(BaseModel):

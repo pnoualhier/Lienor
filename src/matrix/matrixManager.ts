@@ -253,19 +253,37 @@ export async function requestTabTakeover(): Promise<void> {
 export async function logoutMatrixSession(options: { clearLocalKeys: boolean }): Promise<void> {
   const client = activeClient;
   const session = activeSession;
+  let remoteLogoutError: unknown = null;
   if (client) {
     try {
-      await client.logout(true);
-    } catch {
-      // Proceed with local cleanup even if token was already invalidated remotely.
+      // logout(false) conserve le client actif jusqu'à la confirmation distante.
+      // L'arrêt du client est déjà géré par stopActiveClient() ci-dessous.
+      await client.logout(false);
+    } catch (error) {
+      // Continue local cleanup even if the token was already invalidated remotely.
+      remoteLogoutError = error;
     }
   }
   stopActiveClient();
-  await clearMatrixSession();
-  await clearOfflineCache();
+
+  // Attempt every purge, even when one storage operation fails, and never hide
+  // a rejected deletion behind a successful-looking logout message.
+  const cleanupTasks: Promise<void>[] = [clearMatrixSession(), clearOfflineCache()];
   if (options.clearLocalKeys && session) {
     const prefix = `${CRYPTO_DB_PREFIX}-${session.userId.replace(/[^a-zA-Z0-9_-]/g, '_')}-${session.deviceId}`;
-    await clearCryptoIndexedDatabases(prefix);
+    cleanupTasks.push(clearCryptoIndexedDatabases(prefix));
+  }
+  const cleanupResults = await Promise.allSettled(cleanupTasks);
+  const cleanupErrors = cleanupResults
+    .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+    .map((result) => result.reason instanceof Error ? result.reason.message : String(result.reason));
+  if (cleanupErrors.length > 0) {
+    throw new Error(`La session locale est fermée, mais la purge IndexedDB a échoué : ${cleanupErrors.join(' ; ')}`);
+  }
+  if (remoteLogoutError) {
+    throw new Error(
+      'La déconnexion distante Matrix a échoué. Les données locales ont été purgées, mais la session serveur peut rester active.',
+    );
   }
 }
 
@@ -317,6 +335,18 @@ export async function setupE2EEBackupAndCrossSigning(
   const crypto = client.getCrypto();
   if (!crypto) {
     throw new Error('Le moteur cryptographique Rust n’est pas initialisé.');
+  }
+
+  if (!opts.resetAll) {
+    const [secretStorage, backupInfo] = await Promise.all([
+      crypto.getSecretStorageStatus().catch(() => null),
+      crypto.getKeyBackupInfo().catch(() => null),
+    ]);
+    if (secretStorage?.defaultKeyId || backupInfo?.version) {
+      throw new Error(
+        'Une configuration SSSS ou une sauvegarde des clés existe déjà sur ce compte. Restaurez-la avec votre Recovery Key ou utilisez la réinitialisation explicite.',
+      );
+    }
   }
 
   const generated = await crypto.createRecoveryKeyFromPassphrase();

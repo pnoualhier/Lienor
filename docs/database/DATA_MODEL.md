@@ -1,22 +1,22 @@
 # Lienor — Modèle de Données Initial
 
-> **Statut** : Phase 0 — Conception — **En attente de validation humaine**
-> **SGBD** : PostgreSQL 17 (instance unique, **deux bases logiquement isolées**)
+> **Statut** : Modèle V1 partiellement implémenté — migrations non exécutées sur PostgreSQL réel pendant la partie 1.
+> **SGBD** : deux conteneurs PostgreSQL 17 et deux volumes (`postgres-app` et `postgres-matrix`).
 
 ---
 
 ## 1. Principes de séparation des données
 
-L'instance PostgreSQL 17 héberge **deux bases distinctes** avec **deux rôles aux privilèges minimaux** :
+Docker Compose définit **deux conteneurs PostgreSQL 17**, chacun avec sa base et son rôle :
 
 | Base de données | Rôle PostgreSQL | Propriétaire / Accès exclusif | Contenu |
 | :--- | :--- | :--- | :--- |
-| **`synapse_db`** | `synapse_user` | Matrix Synapse uniquement | Données internes gérées par Synapse (utilisateurs Matrix, appareils, clés publiques, événements `m.room.encrypted`, états de salons, blobs SSSS, références médias). **FastAPI n'y accède jamais.** |
-| **`lienor_app`** | `lienor_user` | FastAPI (Alembic) uniquement | Métadonnées familiales privées : membres du foyer, invitations (tokens hachés), paramètres globaux du foyer, journal d'audit administratif. |
+| **`synapse_db`** | `synapse_db_user` | Matrix Synapse uniquement | Données internes gérées par Synapse (utilisateurs Matrix, appareils, clés publiques, événements `m.room.encrypted`, états de salons, blobs SSSS, références médias). **FastAPI n’y accède jamais.** |
+| **`lienor_app`** | `lienor_app_user` | FastAPI (Alembic) uniquement | Comptes Lienor, sessions, invitations, profils, permissions, modules, albums, calendrier et organisation ; mots de passe en clair exclus, hash Argon2id et jetons hachés présents. |
 
 **Exigences de schéma `synapse_db`** :
 - Encodage obligatoire : `UTF8`
-- Collation obligatoire : `C.UTF-8` (ou `C`) — exigence officielle de Matrix Synapse pour éviter la corruption d'index lors des mises à jour glibc.
+- Collations Synapse : `lc_collate=C` et `lc_ctype=C` avec encodage `UTF8` ; Synapse 1.140 refuse `C.UTF-8` pour `lc_ctype` dans le laboratoire de validation.
 
 **Données strictement interdites dans `lienor_app`** :
 - Aucun mot de passe en clair et aucun jeton de session/invitation/réinitialisation en clair (seuls les hachages Argon2id et SHA-256 sont stockés).
@@ -256,6 +256,9 @@ Clés initiales : `family_name`, `default_invitation_ttl_hours`, `allow_guest_di
 - **Outil** : **Alembic** intégré dans `backend/alembic/` (gérant uniquement `lienor_app`).
   - `0001_initial_schema` : socle initial (`family_members`, `invitations`, `audit_logs`, `app_settings`).
   - `0002_auth_family_space` : authentification Lienor, rôle `guest`, profils, MFA optionnelle, sessions, réinitialisation, rate limiting, permissions modulaires.
+  - `0003_push_notifications` : préférences et abonnements Web Push.
+  - `0004_modular_family_platform` : tables des modules famille, albums, calendrier et organisation.
+  - **Attention** : la migration `0002` ajoute `password_hash` avec un default temporaire ; sur une base déjà peuplée en `0001`, son traitement des hash existants doit être vérifié avant tout `upgrade` réel.
 - **Synapse** : gère ses propres migrations de schéma `synapse_db` automatiquement au démarrage du conteneur lors des mises à jour d'image.
 - **Politique de mise à jour** :
   1. Toujours exécuter une sauvegarde `pg_dump` **avant** une migration Alembic ou une montée de version majeure de Synapse.

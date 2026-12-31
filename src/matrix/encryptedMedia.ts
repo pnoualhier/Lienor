@@ -222,8 +222,13 @@ export async function downloadMatrixMedia(
     encryptedFile: EncryptedFile | null;
     mxcUrl: string | null;
     mimetype: string;
+    /** Refuse plaintext media when the containing room requires E2EE. */
+    roomEncrypted?: boolean;
   },
 ): Promise<Blob> {
+  if (opts.roomEncrypted && !opts.encryptedFile) {
+    throw new Error('Média non chiffré refusé dans une conversation chiffrée.');
+  }
   const mxc = opts.encryptedFile?.url ?? opts.mxcUrl;
   if (!mxc) {
     throw new Error('Référence média introuvable.');

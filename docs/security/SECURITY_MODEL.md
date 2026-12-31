@@ -1,6 +1,8 @@
 # Lienor — Modèle de Sécurité et Gestion des Permissions
 
-> **Statut** : Phase 0 — Conception — **En attente de validation humaine**
+> **Statut** : V1 partiellement implémentée — pré-validation technique partie 1/2.
+> Les mesures ci-dessous décrivent le modèle et le code existant ; elles ne constituent pas
+> une validation sur PostgreSQL/Synapse, les navigateurs, les appareils ou les sauvegardes réelles.
 
 ---
 
@@ -9,8 +11,10 @@
 1. **Zero-knowledge contenu côté serveur** : Le serveur (Debian, Caddy, FastAPI, Synapse, PostgreSQL, Sygnal) ne reçoit **jamais** les clés privées de déchiffrement des conversations ni la clé de récupération SSSS en clair.
 2. **Zéro cryptographie propriétaire** : 100 % des primitives E2EE reposent sur les standards Matrix (Olm/Megolm, Cross-Signing Ed25519, SSSS AES-256-CTR/HMAC-SHA-256, médias `EncryptedFile`) via `@matrix-org/matrix-sdk-crypto-wasm` (`vodozemac`).
 3. **Zéro fuite de secrets dans les journaux** : Mots de passe, `access_token`, jetons d'invitation en clair, clés VAPID privées, mots de passe PostgreSQL et clés de signature Synapse ne doivent **jamais** apparaître dans les logs applicatifs, les logs proxy, les traces d'erreurs ou la console navigateur.
-4. **Chiffrement dès la création** : Tout salon (direct ou groupe) est créé avec l'événement `m.room.encryption` inclus atomiquement dans `initial_state` (et Synapse applique également `encryption_enabled_by_default_for_room_type: all`).
-5. **Surface d'attaque minimale** : Application fermée (invitation uniquement), fédération Matrix désactivée, invités désactivés, accès médias authentifié obligatoire (MSC3916), API Admin Synapse isolée du réseau public.
+4. **Chiffrement dès la création** : tout salon est créé avec `m.room.encryption` dans `initial_state` ;
+   la configuration Synapse correspondante doit être vérifiée sur une instance réelle.
+5. **Surface d'attaque minimale** : application fermée par invitations ; fédération, inscription publique,
+   invités et médias authentifiés (MSC3916) restent à vérifier sur Synapse/Caddy réels.
 
 ---
 
@@ -53,7 +57,7 @@
 2. **Validation & acceptation** :
    - Le frontend envoie le jeton dans le **corps JSON d'une requête `POST`** (pour éviter que le jeton n'apparaisse dans les logs d'accès HTTP/proxy liés aux URL `GET`).
    - FastAPI vérifie le hash en comparaison à temps constant (`hmac.compare_digest`), vérifie que le statut est `PENDING` et que `expires_at > now()`.
-   - FastAPI crée le compte via l'API Admin interne de Synapse (désactivée côté externe). Le mot de passe transite en TLS/réseau interne uniquement pour cette création et n'est **ni stocké ni journalisé** par FastAPI.
+   - FastAPI crée le compte via l'API Admin interne de Synapse. Le mot de passe en clair transite en TLS/réseau interne pour cette création ; FastAPI stocke uniquement son hash Argon2id pour la session Lienor et ne le journalise pas.
    - Transaction atomique : marquage de l'invitation `CONSUMED`, création du profil `family_members`, écriture de l'événement `INVITATION_ACCEPTED` dans `audit_logs`.
 3. **Politique de mot de passe** : Minimum 12 caractères (recommandation : phrase secrète familiale mémorisable ou gestionnaire de mots de passe), vérifié côté client et côté FastAPI avant transmission à Synapse.
 4. **Ajout d'un nouvel appareil** : L'utilisateur se connecte sur son nouveau téléphone/PC avec son mot de passe Matrix → un nouveau `device_id` est généré → il doit **vérifier cet appareil** (via un appareil déjà vérifié en SAS/emoji ou via sa clé de récupération SSSS) pour obtenir l'historique E2EE.
@@ -128,7 +132,8 @@ Lienor distingue deux niveaux complémentaires : **les permissions d'administrat
   - `Content-Security-Policy` stricte (`default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'` requis pour le chargement WebAssembly de Rust Crypto, `connect-src 'self' wss://<domaine>`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`)
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: no-referrer`
-  - `Permissions-Policy` restrictive (caméra/micro désactivés en V1 tant que les appels A/V sont hors périmètre).
+  - `Permissions-Policy` restrictive : `camera=(), microphone=(self), geolocation=(), payment=()` ;
+    le microphone est nécessaire aux messages vocaux, la caméra reste désactivée hors appels futurs.
 
 ### Gestion des secrets serveur (Debian)
 - Fichier `.env` hors dépôt Git (`chmod 600`, propriétaire root/utilisateur de déploiement uniquement).

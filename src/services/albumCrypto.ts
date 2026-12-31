@@ -143,10 +143,10 @@ export async function loadLocalAlbumKey(albumId: string): Promise<string | null>
 
 export async function clearLocalAlbumKeys(): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     const req = indexedDB.deleteDatabase(ALBUM_KEYS_DB);
     req.onsuccess = () => resolve();
-    req.onerror = () => resolve();
-    req.onblocked = () => resolve();
+    req.onerror = () => reject(req.error ?? new Error('Impossible de purger les clés locales des albums'));
+    req.onblocked = () => reject(new Error('Purge des clés locales des albums bloquée'));
   });
 }

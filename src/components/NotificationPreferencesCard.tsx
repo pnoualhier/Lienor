@@ -55,7 +55,11 @@ export function NotificationPreferencesCard() {
     setFeedback(null);
 
     if (key === 'enabled' && value === false) {
-      await unsubscribeDeviceWebPush();
+      try {
+        await unsubscribeDeviceWebPush(accessToken ?? undefined);
+      } catch {
+        setFeedback('Abonnement local retiré, mais le serveur n’a pas pu être mis à jour.');
+      }
     }
 
     if (accessToken) {

@@ -19,7 +19,14 @@ export function VoiceMessagePlayer({ media }: { media: MediaAttachmentMeta }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(media.durationMs ? media.durationMs / 1000 : 0);
+  const mediaDownloadKey = JSON.stringify({
+    encryptedFile: media.encryptedFile,
+    mxcUrl: media.mxcUrl,
+    mimetype: media.mimetype,
+    roomEncrypted: media.roomEncrypted,
+  });
 
+  // The serialized key avoids restarting downloads when a timeline recreates an equivalent media object.
   useEffect(() => {
     let cancelled = false;
     let url: string | null = null;
@@ -31,6 +38,7 @@ export function VoiceMessagePlayer({ media }: { media: MediaAttachmentMeta }) {
       encryptedFile: media.encryptedFile,
       mxcUrl: media.mxcUrl,
       mimetype: media.mimetype,
+      roomEncrypted: media.roomEncrypted,
     })
       .then((blob) => {
         if (cancelled) return;
@@ -50,7 +58,7 @@ export function VoiceMessagePlayer({ media }: { media: MediaAttachmentMeta }) {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [client, media]);
+  }, [client, mediaDownloadKey]);
 
   const togglePlay = async () => {
     const el = audioRef.current;

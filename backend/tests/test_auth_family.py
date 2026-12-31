@@ -1,14 +1,16 @@
 from datetime import datetime, timedelta, timezone
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 import uuid
 
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 import pyotp
 
 from app.api.deps import AuthContext, get_auth_context
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.permissions import DEFAULT_ROLE_PERMISSIONS, compute_effective_permissions
 from app.core.security import (
@@ -18,6 +20,8 @@ from app.core.security import (
     verify_password,
 )
 from app.main import create_app
+from app.models.foundation import Invitation
+from app.services.auth import client_rate_key, create_session
 from app.services.synapse_admin import SynapseProvisionError
 
 
@@ -491,3 +495,94 @@ def test_owner_always_retains_governance_permissions():
     assert "permissions:update" in effective
     assert "permissions:read" in effective
     assert "roles:assign_admin" in effective
+
+
+def test_rate_limit_key_ignores_spoofed_forwarded_for():
+    def request_with_forwarded_for(value: str) -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/v1/auth/login",
+                "headers": [(b"x-forwarded-for", value.encode())],
+                "client": ("203.0.113.10", 12345),
+            }
+        )
+
+    assert client_rate_key(request_with_forwarded_for("192.0.2.1")) == client_rate_key(
+        request_with_forwarded_for("198.51.100.99")
+    )
+
+    def request_with_real_ip(value: str) -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/v1/auth/login",
+                "headers": [(b"x-real-ip", value.encode())],
+                "client": ("172.18.0.2", 12345),
+            }
+        )
+
+    assert client_rate_key(request_with_real_ip("192.0.2.1")) != client_rate_key(
+        request_with_real_ip("192.0.2.2")
+    )
+
+
+def test_profile_rejects_combined_display_name_over_120_chars():
+    member = _make_member()
+    context = AuthContext(
+        member=member,
+        session=SimpleNamespace(id=uuid.uuid4()),
+        permissions=set(),
+    )
+    client = _client_with_db(FakeAsyncDB([]), auth_context=context)
+    res = client.patch(
+        "/api/v1/profile/me",
+        json={"first_name": "a" * 80, "last_name": "b" * 80},
+    )
+    assert res.status_code == 422
+    assert member.display_name == "Claire Martin"
+
+
+def test_session_ttl_is_capped_by_absolute_max_days():
+    async def run() -> None:
+        member = _make_member()
+        db = FakeAsyncDB([])
+        settings = Settings(
+            SESSION_TTL_HOURS=240,
+            SESSION_ABSOLUTE_MAX_DAYS=2,
+            MFA_ENCRYPTION_KEY=Fernet.generate_key().decode(),
+        )
+        with patch("app.services.auth.get_settings", return_value=settings):
+            session, _token = await create_session(
+                db,
+                member=member,
+                device_name="Test",
+                user_agent_summary="Test",
+            )
+        assert session.expires_at - session.created_at == timedelta(days=2)
+
+    asyncio.run(run())
+
+
+def test_invitation_uses_configured_default_ttl():
+    actor = _make_member(role="owner", username="owner")
+    context = AuthContext(
+        member=actor,
+        session=SimpleNamespace(id=uuid.uuid4()),
+        permissions=set(DEFAULT_ROLE_PERMISSIONS["owner"]),
+    )
+    fake_db = FakeAsyncDB(
+        [FakeResult(scalar=SimpleNamespace(value={"value": 12}))]
+    )
+    client = _client_with_db(fake_db, auth_context=context)
+
+    res = client.post(
+        "/api/v1/invitations",
+        json={"recipient_label": "Test", "intended_role": "member"},
+    )
+
+    assert res.status_code == 201
+    invitation = next(item for item in fake_db.added if isinstance(item, Invitation))
+    assert invitation.expires_at - invitation.created_at == timedelta(hours=12)

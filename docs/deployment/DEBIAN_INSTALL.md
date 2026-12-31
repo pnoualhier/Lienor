@@ -17,7 +17,7 @@ Ce guide décrit l’installation complète du socle technique Lienor (frontend 
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y ca-certificates curl gnupg git openssl python3 ufw fail2ban
+sudo apt install -y ca-certificates curl gnupg git openssl python3 python3-venv python3-httpx ufw fail2ban
 
 # Pare-feu minimal (SSH + HTTP ACME + HTTPS uniquement)
 sudo ufw default deny incoming
@@ -28,6 +28,24 @@ sudo ufw allow 443/tcp
 sudo ufw enable
 sudo ufw status
 ```
+
+`deploy/scripts/verify-e2ee.py` importe `httpx` : exécutez-le dans un venv contenant
+`backend/requirements-dev.txt`, avec des comptes de test dédiés. Il ne valide pas l’E2EE
+complète ; son résultat est explicitement partiel.
+
+Pour le véritable scénario client avec les dépendances Bun déjà présentes :
+
+```bash
+MATRIX_URL=https://matrix.votredomaine.tld \
+TEST_USER_A=test_alice TEST_PASS_A=... TEST_USER_B=test_bob TEST_PASS_B=... \
+TEST_USER_C=test_eve TEST_PASS_C=... \
+bun deploy/scripts/verify-e2ee-integration.ts
+```
+
+Le modèle `deploy/synapse/homeserver.yaml.template` a été validé avec Synapse 1.140.
+La fédération est bloquée par `federation_domain_whitelist: []` et le listener n’expose
+que le client ; Synapse 1.140 ne reconnaît pas d’option `allow_federation`. La base
+Matrix doit être initialisée avec `UTF8`, `lc_collate=C` et `lc_ctype=C`.
 
 ---
 
@@ -88,9 +106,10 @@ docker compose ps
 ```
 
 Au démarrage :
-- `postgres-app` et `postgres-matrix` initialisent leurs bases isolées en `UTF8` / `C.UTF-8`.
+- `postgres-app` initialise sa base en `UTF8` / `C.UTF-8` ; `postgres-matrix` utilise `UTF8` avec `lc_collate=C` et `lc_ctype=C`, locale acceptée par Synapse 1.140.
 - `backend` applique automatiquement les migrations Alembic (`alembic upgrade head`) puis démarre Uvicorn sans logs d’accès bruts.
-- `synapse` applique ses migrations sur `synapse_db` et démarre sans fédération ni inscription publique.
+- `synapse` applique ses migrations sur `synapse_db` ; la désactivation effective de la
+  fédération et de l’inscription publique doit être vérifiée sur cette instance.
 - `reverse-proxy` (Caddy) obtient automatiquement le certificat TLS Let’s Encrypt et expose uniquement HTTPS sur `443/tcp`.
 
 ---
@@ -166,7 +185,8 @@ L’image de production `backend` n’embarque pas `pytest` (dépendances sépar
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q
+DATABASE_URL='postgresql+psycopg://lienor:test@localhost:5432/lienor_test' \
+ENVIRONMENT='development' pytest -q
 cd ..
 
 # Vérifier qu'une route d'administration refuse tout accès non authentifié (HTTP 401)
@@ -175,7 +195,10 @@ curl -s -o /dev/null -w "%{http_code}\n" "https://$(grep ^LIENOR_DOMAIN .env | c
 
 ### Notifications Web Push (optionnel — clés VAPID)
 
-Pour activer les notifications Web Push opaques, générez une paire de clés EC P-256 dédiée (depuis le conteneur backend qui embarque `cryptography`), puis renseignez `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` dans `.env` et relancez `docker compose up -d backend`. Le réseau `lienor_egress` permet uniquement les appels HTTPS sortants vers les services push sans exposer de port entrant sur le backend.
+Suivre la procédure de génération réelle dans [`docs/pwa/PWA_AND_NOTIFICATIONS.md`](../pwa/PWA_AND_NOTIFICATIONS.md).
+Ne jamais utiliser de clés fictives ni exposer `VAPID_PRIVATE_KEY` au frontend. Le test
+Web Push réel reste à exécuter sur navigateur/appareil. Le réseau Docker `lienor_egress`
+est une bridge classique : il ne constitue **pas** une allowlist HTTPS sortante.
 
 ---
 
@@ -191,7 +214,7 @@ docker compose exec backend alembic current
 # Redémarrer un service proprement
 docker compose restart backend
 
-# Mettre à jour après mise à jour des tags figés dans docker-compose.yml
+# Mettre à jour après revue des versions d'images dans docker-compose.yml
 docker compose pull
 docker compose up -d --build
 ```
@@ -211,7 +234,12 @@ docker compose up -d --build
 
 > **Note E2EE** : les clés cryptographiques privées des conversations et les clés de récupération base58 ne sont **jamais** stockées sur le serveur. Chaque membre doit conserver sa clé de récupération hors ligne dans un gestionnaire de mots de passe.
 
-### Sauvegarde à chaud (exemple)
+### Sauvegarde à chaud — exemple manuel, non automatisé et non testé
+
+> **Avertissement** : les commandes ci-dessous produisent des dumps et une copie de `.env`
+> **non chiffrés** dans le répertoire local. Elles ne constituent pas une sauvegarde 3-2-1.
+> Il faut chiffrer l’archive, la copier hors site et tester une restauration avant usage.
+> Aucun `backup.sh` ou `restore-check.sh` automatisé n’est implémenté dans le dépôt.
 
 ```bash
 BACKUP_DIR="/var/backups/lienor/$(date +%Y%m%d-%H%M)"
@@ -232,6 +260,9 @@ cp .env "$BACKUP_DIR/env.backup" && chmod 600 "$BACKUP_DIR/env.backup"
 
 ### Restauration sur un nouveau serveur Debian
 
+> Cette procédure contient `pg_restore --clean --if-exists` : ne l’exécuter que sur une
+> base de destination explicitement choisie, jamais sur une base contenant des données à conserver.
+
 1. Cloner le dépôt, restaurer `.env` (`chmod 600`).
 2. Restaurer les volumes `synapse_config`, `synapse_media`, `lienor_avatars` et `lienor_albums` dans les volumes Docker nommés avant le démarrage de Synapse et du backend.
 3. Démarrer uniquement `postgres-app` et `postgres-matrix` (`docker compose up -d postgres-app postgres-matrix`), attendre l’état `healthy`.
@@ -243,7 +274,7 @@ cp .env "$BACKUP_DIR/env.backup" && chmod 600 "$BACKUP_DIR/env.backup"
 ## 10. Dépannage rapide
 
 - **Le certificat TLS échoue** : vérifiez le DNS (`dig lienor.votredomaine.tld`), que les ports `80` et `443` ne sont pas bloqués par la box/hébergeur, et consultez `docker compose logs reverse-proxy`.
-- **Synapse reste en état `unhealthy` ou redémarre** : vérifiez que `postgres-matrix` est `healthy` et que la collation est `C.UTF-8` (`docker compose logs synapse`).
+- **Synapse reste en état `unhealthy` ou redémarre** : vérifiez que `postgres-matrix` est `healthy` et que `lc_collate`/`lc_ctype` sont `C` (`docker compose logs synapse`).
 - **FastAPI renvoie `503` sur `/api/v1/health`** : consultez les champs `checks.database` et `checks.matrix` de la réponse JSON ainsi que `docker compose logs backend`.
 - **Erreur `401` ou `503` sur `/api/v1/system/info`** : assurez-vous que `LIENOR_ADMIN_API_TOKEN` contient au moins 24 caractères dans `.env` et est transmis dans l’en-tête `Authorization: Bearer <jeton>`.
 

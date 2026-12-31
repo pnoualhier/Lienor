@@ -1,9 +1,12 @@
 from datetime import datetime, timezone
+import asyncio
 import ipaddress
 import json
+import socket
 from urllib.parse import urlparse
 import uuid
 
+import requests
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,8 +36,20 @@ def _validate_push_endpoint(raw_url: str) -> str:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="L’endpoint de notification push doit utiliser HTTPS.",
         )
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Le port de l’endpoint de notification push est invalide.",
+        ) from exc
+    if parsed.username or parsed.password or port not in (None, 443):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="L’endpoint de notification push doit utiliser HTTPS sur le port 443.",
+        )
 
-    host = parsed.hostname.lower()
+    host = parsed.hostname.lower().rstrip(".")
     if host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".local"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -46,15 +61,50 @@ def _validate_push_endpoint(raw_url: str) -> str:
     except ValueError:
         ip = None
 
-    if ip is not None and (
-        ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
-    ):
+    if ip is not None and not ip.is_global:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Adresse IP privée interdite pour un endpoint push.",
+            detail="Adresse IP privée ou non publique interdite pour un endpoint push.",
         )
 
     return raw_url.strip()
+
+
+async def _resolve_push_endpoint(raw_url: str) -> str:
+    """Validate every DNS address before pywebpush performs a request."""
+    endpoint = _validate_push_endpoint(raw_url)
+    host = urlparse(endpoint).hostname or ""
+    try:
+        addresses = await asyncio.to_thread(
+            socket.getaddrinfo,
+            host,
+            443,
+            type=socket.SOCK_STREAM,
+        )
+    except (OSError, UnicodeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Le service push ne peut pas être résolu.",
+        ) from exc
+
+    valid_addresses = 0
+    for address in addresses:
+        try:
+            ip = ipaddress.ip_address(address[4][0])
+        except (ValueError, IndexError):
+            continue
+        valid_addresses += 1
+        if not ip.is_global:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Le service push résout vers une adresse privée ou non publique.",
+            )
+    if valid_addresses == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Le service push ne fournit aucune adresse IP exploitable.",
+        )
+    return endpoint
 
 
 def _serialize_preferences(pref: NotificationPreference | None) -> NotificationPreferencesResponse:
@@ -75,14 +125,36 @@ def _serialize_preferences(pref: NotificationPreference | None) -> NotificationP
     )
 
 
+def _vapid_configuration(settings) -> tuple[bool, str | None, str | None]:
+    public_key = settings.vapid_public_key.strip()
+    private_key = settings.vapid_private_key.strip()
+    if not public_key or not private_key:
+        return False, None, "Les clés VAPID ne sont pas configurées sur le serveur."
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from py_vapid import Vapid
+
+        vapid = Vapid.from_string(private_key)
+        configured_public = Vapid.from_raw_public(public_key.encode())
+        derived_public = vapid.public_key.public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+        expected_public = configured_public.public_key.public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+        if derived_public != expected_public:
+            return False, None, "La paire VAPID publique/privée est incohérente."
+    except Exception:
+        return False, None, "Le format de la paire VAPID est invalide."
+    return True, public_key, None
+
+
 @router.get("/vapid-public-key", response_model=VapidPublicKeyResponse)
 async def get_vapid_public_key() -> VapidPublicKeyResponse:
-    settings = get_settings()
-    configured = bool(settings.vapid_public_key.strip() and settings.vapid_private_key.strip())
-    return VapidPublicKeyResponse(
-        configured=configured,
-        public_key=settings.vapid_public_key.strip() if configured else None,
-    )
+    configured, public_key, _error = _vapid_configuration(get_settings())
+    return VapidPublicKeyResponse(configured=configured, public_key=public_key if configured else None)
 
 
 @router.get("/preferences", response_model=NotificationPreferencesResponse)
@@ -142,6 +214,7 @@ async def list_push_subscriptions(
         PushSubscriptionSummary(
             id=row.id,
             device_label=row.device_label,
+            endpoint=row.endpoint,
             endpoint_host=urlparse(row.endpoint).hostname or "inconnu",
             is_active=row.is_active,
             created_at=row.created_at,
@@ -162,17 +235,21 @@ async def create_push_subscription(
     context: AuthContext = Depends(get_auth_context),
     db: AsyncSession = Depends(get_db),
 ) -> PushSubscriptionSummary:
-    endpoint = _validate_push_endpoint(payload.endpoint)
     user_agent = (request.headers.get("user-agent") or "")[:255] or None
 
     existing_res = await db.execute(
-        select(PushSubscription).where(PushSubscription.endpoint == endpoint)
+        select(PushSubscription).where(PushSubscription.endpoint == payload.endpoint.strip())
     )
     existing = existing_res.scalar_one_or_none()
+    if existing is not None and existing.member_id != context.member.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cet endpoint push est déjà associé à un autre membre.",
+        )
+
+    endpoint = await _resolve_push_endpoint(payload.endpoint)
     if existing is not None:
-        if existing.member_id != context.member.id:
-            # Reassign endpoint cleanly only if the browser itself is now logged in as this member
-            existing.member_id = context.member.id
+        existing.endpoint = endpoint
         existing.p256dh = payload.keys.p256dh
         existing.auth = payload.keys.auth
         existing.device_label = payload.device_label.strip()
@@ -196,6 +273,7 @@ async def create_push_subscription(
     return PushSubscriptionSummary(
         id=sub.id,
         device_label=sub.device_label,
+        endpoint=sub.endpoint,
         endpoint_host=urlparse(sub.endpoint).hostname or "inconnu",
         is_active=sub.is_active,
         created_at=sub.created_at,
@@ -232,12 +310,13 @@ async def send_test_push(
     db: AsyncSession = Depends(get_db),
 ) -> PushTestResponse:
     settings = get_settings()
-    if not settings.vapid_public_key.strip() or not settings.vapid_private_key.strip():
+    configured, _public_key, vapid_error = _vapid_configuration(settings)
+    if not configured:
         return PushTestResponse(
             sent=0,
             failed=0,
             configured=False,
-            detail="Les clés VAPID ne sont pas encore configurées sur le serveur.",
+            detail=vapid_error or "Les clés VAPID ne sont pas configurées sur le serveur.",
         )
 
     try:
@@ -248,6 +327,20 @@ async def send_test_push(
             failed=0,
             configured=False,
             detail="Le paquet pywebpush n’est pas installé sur ce serveur.",
+        )
+
+    pref_result = await db.execute(
+        select(NotificationPreference).where(
+            NotificationPreference.member_id == context.member.id
+        )
+    )
+    preference = pref_result.scalar_one_or_none()
+    if preference is not None and not preference.enabled:
+        return PushTestResponse(
+            sent=0,
+            failed=0,
+            configured=True,
+            detail="Les notifications sont désactivées dans les préférences de ce membre.",
         )
 
     result = await db.execute(
@@ -279,28 +372,38 @@ async def send_test_push(
     sent = 0
     failed = 0
     now = datetime.now(timezone.utc)
-    for sub in subs:
-        try:
-            webpush(
-                subscription_info={
-                    "endpoint": sub.endpoint,
-                    "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
-                },
-                data=opaque_payload,
-                vapid_private_key=settings.vapid_private_key.strip(),
-                vapid_claims={"sub": settings.vapid_subject.strip()},
-                ttl=120,
-            )
-            sub.last_used_at = now
-            sent += 1
-        except Exception as exc:
-            resp = getattr(exc, "response", None)
-            status_code = getattr(resp, "status_code", None)
-            if status_code in (404, 410):
-                sub.is_active = False
-            failed += 1
+    session = requests.Session()
+    # Never follow a push endpoint redirect to a different, potentially private service.
+    session.max_redirects = 0
+    session.trust_env = False
+    try:
+        for sub in subs:
+            try:
+                endpoint = await _resolve_push_endpoint(sub.endpoint)
+                webpush(
+                    subscription_info={
+                        "endpoint": endpoint,
+                        "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                    },
+                    data=opaque_payload,
+                    vapid_private_key=settings.vapid_private_key.strip(),
+                    vapid_claims={"sub": settings.vapid_subject.strip()},
+                    ttl=120,
+                    timeout=15,
+                    requests_session=session,
+                )
+                sub.last_used_at = now
+                sent += 1
+            except Exception as exc:
+                resp = getattr(exc, "response", None)
+                status_code = getattr(resp, "status_code", None)
+                if status_code in (404, 410):
+                    sub.is_active = False
+                failed += 1
 
-    await db.commit()
+        await db.commit()
+    finally:
+        session.close()
     return PushTestResponse(
         sent=sent,
         failed=failed,

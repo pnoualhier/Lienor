@@ -9,7 +9,7 @@ from app.api.deps import AuthContext, require_permission
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import generate_secure_token, hash_token
-from app.models.foundation import Invitation
+from app.models.foundation import AppSetting, Invitation
 from app.schemas.auth import (
     InvitationCreatedResponse,
     InvitationCreateRequest,
@@ -82,6 +82,17 @@ async def create_invitation(
         )
 
     settings = get_settings()
+    ttl_hours = payload.ttl_hours
+    if ttl_hours is None:
+        ttl_hours = settings.invite_default_ttl_hours
+        setting_res = await db.execute(
+            select(AppSetting).where(AppSetting.key == "default_invitation_ttl_hours")
+        )
+        setting = setting_res.scalar_one_or_none()
+        if setting is not None:
+            stored_ttl = setting.value.get("value")
+            if isinstance(stored_ttl, int) and 1 <= stored_ttl <= 720:
+                ttl_hours = stored_ttl
     now = datetime.now(timezone.utc)
     raw_token = generate_secure_token(32)
     invitation = Invitation(
@@ -90,7 +101,7 @@ async def create_invitation(
         recipient_label=payload.recipient_label.strip(),
         status="pending",
         created_by_id=context.member.id,
-        expires_at=now + timedelta(hours=payload.ttl_hours),
+        expires_at=now + timedelta(hours=ttl_hours),
         created_at=now,
     )
     db.add(invitation)
@@ -101,7 +112,7 @@ async def create_invitation(
         event_type="INVITATION_CREATED",
         actor_id=context.member.id,
         target_invitation_id=invitation.id,
-        metadata={"intended_role": payload.intended_role, "ttl_hours": payload.ttl_hours},
+        metadata={"intended_role": payload.intended_role, "ttl_hours": ttl_hours},
     )
     await db.commit()
     await db.refresh(invitation)
@@ -143,6 +154,13 @@ async def revoke_invitation(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Seule une invitation en attente peut être révoquée.",
+        )
+    if inv.intended_role == "admin" and not (
+        {"invitations:create_admin", "roles:assign_admin"} & context.permissions
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul un propriétaire peut révoquer une invitation administrateur.",
         )
 
     inv.status = "revoked"

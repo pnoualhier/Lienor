@@ -145,3 +145,42 @@ def test_matrix_localpart_validation_rejects_injection():
         raise AssertionError("Expected SynapseProvisionError")
     except SynapseProvisionError as exc:
         assert exc.code == "INVALID_MATRIX_LOCALPART"
+
+
+def test_admin_cannot_retry_matrix_for_owner():
+    owner = _member("owner", username="owner")
+    owner.matrix_provision_status = "failed"
+    client = _client(_FakeDB([_FakeResult(scalar=owner)]), actor_role="admin")
+    res = client.post(f"/api/v1/admin/members/{owner.id}/matrix/retry")
+    assert res.status_code == 403
+
+
+def test_admin_cannot_revoke_admin_invitation():
+    invitation = SimpleNamespace(
+        id=uuid.uuid4(),
+        status="pending",
+        intended_role="admin",
+    )
+    client = _client(_FakeDB([_FakeResult(scalar=invitation)]), actor_role="admin")
+    res = client.post(f"/api/v1/invitations/{invitation.id}/revoke")
+    assert res.status_code == 403
+    assert invitation.status == "pending"
+
+
+def test_matrix_retry_refuses_to_link_an_existing_mxid(monkeypatch):
+    target = _member("member", username="new_member")
+    target.matrix_provision_status = "failed"
+    target.matrix_user_id = "@existing:lienor.local"
+
+    class _Synapse:
+        async def user_exists(self, _mxid):
+            return True
+
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.admin.SynapseAdminClient",
+        lambda: _Synapse(),
+    )
+    client = _client(_FakeDB([_FakeResult(scalar=target)]), actor_role="owner")
+    res = client.post(f"/api/v1/admin/members/{target.id}/matrix/retry")
+    assert res.status_code == 409
+    assert target.matrix_user_id == "@existing:lienor.local"

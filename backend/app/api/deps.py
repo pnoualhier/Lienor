@@ -83,7 +83,13 @@ async def get_auth_context(
     return AuthContext(member=member, session=session, permissions=permissions)
 
 
-def require_permission(module: str, action: str):
+def require_permission(module: str, action: str | None = None):
+    # Les endpoints historiques passent (module, action), les modules plus
+    # récents utilisent la forme compacte "module:action".
+    if action is None:
+        module, separator, action = module.partition(":")
+        if not separator or not module or not action:
+            raise ValueError("Permission attendue sous la forme 'module:action'.")
     required = f"{module}:{action}"
 
     async def _dependency(context: AuthContext = Depends(get_auth_context)) -> AuthContext:

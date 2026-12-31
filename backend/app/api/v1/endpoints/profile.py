@@ -50,14 +50,22 @@ async def update_my_profile(
     db: AsyncSession = Depends(get_db),
 ) -> MemberSummary:
     member = context.member
-    if payload.first_name is not None:
-        member.first_name = payload.first_name.strip()
-    if payload.last_name is not None:
-        member.last_name = payload.last_name.strip()
-    if payload.display_name is not None:
-        member.display_name = payload.display_name.strip()
-    elif payload.first_name is not None or payload.last_name is not None:
-        member.display_name = f"{member.first_name} {member.last_name}".strip()
+    first_name = payload.first_name.strip() if payload.first_name is not None else member.first_name
+    last_name = payload.last_name.strip() if payload.last_name is not None else member.last_name
+    display_name = (
+        payload.display_name.strip()
+        if payload.display_name is not None
+        else f"{first_name} {last_name}".strip()
+    )
+    if len(display_name) > 120:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Le nom d’affichage ne doit pas dépasser 120 caractères.",
+        )
+
+    member.first_name = first_name
+    member.last_name = last_name
+    member.display_name = display_name
     if payload.bio is not None:
         member.bio = payload.bio.strip() or None
     if "birth_date" in payload.model_fields_set:

@@ -53,6 +53,7 @@ class PushSubscriptionCreateRequest(BaseModel):
 class PushSubscriptionSummary(BaseModel):
     id: uuid.UUID
     device_label: str
+    endpoint: str
     endpoint_host: str
     is_active: bool
     created_at: datetime

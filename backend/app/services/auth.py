@@ -18,8 +18,11 @@ def summarize_user_agent(request: Request) -> str:
 
 
 def client_rate_key(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    ip = forwarded or (request.client.host if request.client else "unknown")
+    # Caddy overwrites X-Real-IP on the internal reverse-proxy hop. Never trust
+    # the client-supplied X-Forwarded-For chain for rate limiting.
+    ip = request.headers.get("x-real-ip", "").strip()
+    if not ip:
+        ip = request.client.host if request.client else "unknown"
     return hashlib.sha256(ip.encode("utf-8")).hexdigest()
 
 
@@ -110,7 +113,10 @@ async def create_session(
     ttl = (
         timedelta(minutes=settings.mfa_challenge_ttl_minutes)
         if session_type == "mfa_challenge"
-        else timedelta(hours=settings.session_ttl_hours)
+        else min(
+            timedelta(hours=settings.session_ttl_hours),
+            timedelta(days=settings.session_absolute_max_days),
+        )
     )
     raw_token = generate_secure_token(32)
     session = UserSession(

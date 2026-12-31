@@ -15,7 +15,7 @@ listeners:
       - names: [client]
         compress: false
 
-# Dedicated PostgreSQL container (postgres-matrix, UTF8 / C.UTF-8)
+# Dedicated PostgreSQL container (postgres-matrix, UTF8 / lc_collate=C / lc_ctype=C)
 database:
   name: psycopg2
   args:
@@ -27,7 +27,9 @@ database:
     cp_min: 3
     cp_max: 10
 
-# Strictly private family server: no public registration, no guests, no federation
+# Strictly private family server: no public registration, no guests, no federation.
+# Synapse 1.140 has no allow_federation switch: the empty whitelist below denies
+# every remote domain, and only the client resource is exposed by the listener.
 enable_registration: false
 enable_registration_without_verification: false
 allow_guest_access: false
@@ -59,7 +61,7 @@ log_config: "/data/log.config"
 
 # Restrict publishing rooms to public directory
 room_list_publication_rules:
-  - action: disallow
+  - action: deny
 
 # Reasonable login & message rate limits for a private family server
 rc_login:

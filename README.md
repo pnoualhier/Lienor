@@ -20,10 +20,11 @@
 
 ---
 
-> 🛡️ **État du projet — Consolidation V1 terminée (Parties 1/2 & 2/2)**
+> 🛡️ **État du projet — Pré-validation V1, partie 1/2**
 >
-> Les dépendances (`bun.lock`, `requirements-dev.txt`), la CI GitHub Actions, la configuration Docker Compose, la sécurité RBAC/E2EE, les scripts Debian et la procédure de sauvegarde/restauration ont été consolidés.
-> **Verdict actuel :** *V1 prête sous réserve des tests manuels identifiés* (exécution de `pytest` en CI/Debian, déploiement réel sous Caddy/TLS et validation croisée multi-appareils Android / iOS / desktop).
+> Les modules V1 existants sont inventoriés et plusieurs anomalies locales ont été corrigées.
+> Les tests unitaires et de build ne remplacent pas les validations sur PostgreSQL/Synapse, les navigateurs/appareils, Web Push VAPID, E2EE multi-appareils ou les sauvegardes réelles.
+> **La partie 2/2 et les fonctionnalités V1.5 ne sont pas commencées.** Voir `docs/architecture/ROADMAP.md` pour l’état détaillé.
 
 ---
 
@@ -48,10 +49,10 @@
 | :--- | :--- | :--- |
 | 🔐 **Accès fermé** | Inscription publique désactivée, invitations à usage unique et durée limitée, liens de réinitialisation | Jetons aléatoires hachés **SHA-256** côté serveur, consommation atomique (`FOR UPDATE`) |
 | 👤 **Comptes & RBAC** | Rôles `owner`, `admin`, `member`, `guest`, MFA TOTP optionnelle (codes de secours), journal d’audit | Mots de passe **Argon2id**, secrets MFA chiffrés **Fernet**, blocage escalade `admin → owner` |
-| 💬 **Messagerie E2EE** | Salons directs et groupes, réponses, éditions, réactions, suppressions, recherche locale, pagination | `matrix-js-sdk` v45 + **Matrix Rust Crypto** (`vodozemac`), envoi bloqué si non chiffré |
-| 📎 **Médias & vocaux** | Photos (avec vignettes), vidéos, PDF/fichiers et messages vocaux enregistrés dans le navigateur | Chiffrement client **`AES-256-CTR` + `SHA-256`** (`EncryptedFile` v2) & MSC3916 |
-| 🔑 **Clés & appareils** | Vérification croisée **SAS** (7 symboles), sauvegarde SSSS + clé de récupération base58, gestion d’appareils | Clés privées stockées uniquement en **IndexedDB** local (jamais transmises à FastAPI) |
-| 📲 **PWA & hors ligne** | Manifest standalone, logo adaptatif/maskable, file d’attente hors ligne, alertes Web Push opaques | Service Worker `injectManifest` (routes `/api/*` et `/_matrix/*` strictement `NetworkOnly`) |
+| 💬 **Messagerie E2EE** | Salons directs et groupes, réponses, éditions, réactions, suppressions, recherche locale, pagination — échanges Alice/Bob et SAS validés en laboratoire SDK/Chromium ; validation physique restante | `matrix-js-sdk` + Matrix Rust Crypto ; envoi bloqué si non chiffré ; SAS/SSSS validés en laboratoire, validation production/physique restante |
+| 📎 **Médias & vocaux** | Photos, vidéos, PDF/fichiers et messages vocaux enregistrés dans le navigateur — chiffrement/déchiffrement image, document et audio validés en laboratoire ; tests mobiles restants | Chiffrement client `AES-256-CTR` + `SHA-256` (`EncryptedFile` v2) ; MSC3916 testé : jeton requis mais pas d’ACL par salon, ciphertext seulement sans métadonnées E2EE |
+| 🔑 **Clés & appareils** | Vérification croisée SAS, sauvegarde SSSS + clé de récupération base58 et gestion d’appareils — SAS, restauration et révocation validés en laboratoire ; appareils physiques restants | Clés privées stockées localement ; restauration et vérification croisée validées en laboratoire, test physique restant |
+| 📲 **PWA & hors ligne** | Manifest standalone, icônes, file d’attente hors ligne, alertes opaques et test Web Push direct | Repli local implémenté ; push événementiel/Sygnal non déployé ; test navigateur VAPID réel restant à exécuter |
 | 🏠 **Espace familial** | Profils enrichis, anniversaires, liens de parenté, confidentialité granulaire | Module activable/désactivable via le registre serveur (`require_module_enabled`) |
 | 🖼️ **Albums privés** | Création d’albums, photos/vidéos, commentaires, réactions, tri chronologique/événement | Chiffrement côté client **`AES-256-GCM`** avant stockage sur `lienor_albums` |
 | 📅 **Agenda & services** | Calendrier familial partagé et outils d’organisation (listes, tâches) | Désactivés proprement côté API et interface lorsqu’ils sont coupés |
@@ -67,9 +68,9 @@
 | `reverse-proxy` | **Caddy 2** — HTTPS `443/tcp` (TLS Let’s Encrypt), CSP, blocage `/_synapse/admin/*` | `lienor_edge`, `lienor_app` |
 | `frontend` | **Nginx non-root** — PWA statique, Service Worker et module `.wasm` Rust Crypto | `lienor_app` |
 | `backend` | **FastAPI** — auth, invitations, RBAC, profil, appareils, modules, albums, Web Push | `lienor_app`, `lienor_db_app`, `lienor_egress` |
-| `synapse` | **Matrix Synapse privé** — fédération & inscription publique désactivées, MSC3916 | `lienor_app`, `lienor_db_matrix` |
+| `synapse` | **Matrix Synapse privé** — base dédiée ; inscription publique désactivée, fédération bloquée par whitelist vide et listener client seul ; limite MSC3916 documentée | `lienor_app`, `lienor_db_matrix` |
 | `postgres-app` | **PostgreSQL 17** dédié à FastAPI (`lienor_app`, migrations Alembic `0001`–`0004`) | `lienor_db_app` *(isolé)* |
-| `postgres-matrix` | **PostgreSQL 17** dédié à Synapse (`synapse_db`, `UTF8` / `C.UTF-8`) | `lienor_db_matrix` *(isolé)* |
+| `postgres-matrix` | **PostgreSQL 17** dédié à Synapse (`synapse_db`, `UTF8` / collations `C`) | `lienor_db_matrix` *(isolé)* |
 
 ---
 
@@ -104,8 +105,8 @@ Lienor embarque un nouvel emblème vectoriel et bitmap dédié (toit de foyer pr
 ├── backend/                    # API FastAPI (SQLAlchemy 2.0 async, Alembic, Argon2id, pyotp, Fernet)
 │   ├── alembic/                # Migrations base lienor_app (0001 à 0004)
 │   ├── app/                    # Config, sécurité, permissions, modules, services, CLI bootstrap-owner, routes v1
-│   ├── tests/                  # Suite pytest (foundation, auth/family, v1_security, modules_platform)
-│   ├── requirements.txt        # Dépendances runtime (production)
+│   ├── tests/                  # Suite pytest (foundation, auth/family, security, notifications, modules)
+│   ├── requirements.txt        # Dépendances runtime (production, dont requests pour le transport push)
 │   └── requirements-dev.txt    # Dépendances dev/test (pytest, pytest-asyncio)
 ├── deploy/                     # Caddy, Nginx, scripts init-env.sh (--check), verify-stack.sh, verify-e2ee.py, .env.docker.example
 ├── docs/                       # Architecture, ADR, sécurité, E2EE, PWA, modules, déploiement & visuels README
@@ -137,14 +138,34 @@ bun run build    # Build production PWA + Service Worker + WASM
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q
+DATABASE_URL='postgresql+psycopg://lienor:test@localhost:5432/lienor_test' \
+ENVIRONMENT='development' pytest -q
 ```
+
+Ces tests utilisent des doublures (`TestClient`, fakes SQLAlchemy et mocks) : ils ne
+connectent pas à PostgreSQL/Synapse et ne valident pas les notifications Push réelles.
+
+**Résultats de la partie 1 sur l’état local** : `bun test` 12/12, `pytest -q` 61/61,
+TypeScript et build PWA réussis. La CI GitHub distante reste en échec tant que ces
+modifications locales ne sont pas commitées et poussées et qu’un run n’a pas été relancé.
+
+### Validations restant à exécuter sur une infrastructure réelle
+
+- PostgreSQL, migrations Alembic et séparation des deux bases ;
+- Synapse, fédération réellement désactivée, Rust Crypto, SAS, SSSS et médias MSC3916 ;
+- Web Push VAPID sur un navigateur/installé PWA, y compris Android et iOS ;
+- enregistrement/lecture vocaux sur mobile et désactivation effective du micro ;
+- Caddy/TLS, sauvegardes et restauration sur Debian.
+
+Ces points ne sont pas déclarés validés par les tests unitaires du dépôt.
 
 ---
 
 ## 🐧 Déploiement sur Debian
 
-Consultez le guide complet : **[`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md)** *(inclut la procédure de **sauvegarde et restauration** des bases PostgreSQL, de la clé de signature Synapse et des volumes `synapse_media`, `lienor_avatars` et `lienor_albums`)*.
+Consultez le guide complet : **[`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md)**.
+La procédure de sauvegarde/restauration y est décrite comme manuelle et non testée ; aucun
+script de sauvegarde automatisé n’est implémenté dans cette partie.
 
 ```bash
 chmod +x deploy/scripts/init-env.sh deploy/scripts/verify-stack.sh

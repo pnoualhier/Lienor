@@ -69,20 +69,17 @@ export async function loadMatrixSession(): Promise<StoredMatrixSession | null> {
 }
 
 export async function clearMatrixSession(): Promise<void> {
+  const db = await openSessionDb();
   try {
-    const db = await openSessionDb();
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).delete(SESSION_KEY);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-    } finally {
-      db.close();
-    }
-  } catch {
-    // Ignore storage cleanup errors when browser already cleared site data.
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(SESSION_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Impossible de purger la session Matrix.'));
+      tx.onabort = () => reject(tx.error ?? new Error('Purge de la session Matrix annulée.'));
+    });
+  } finally {
+    db.close();
   }
 }
 
@@ -112,11 +109,11 @@ export async function clearCryptoIndexedDatabases(prefix: string): Promise<void>
   await Promise.all(
     Array.from(namesToDelete).map(
       (name) =>
-        new Promise<void>((resolve) => {
+        new Promise<void>((resolve, reject) => {
           const req = indexedDB.deleteDatabase(name);
           req.onsuccess = () => resolve();
-          req.onerror = () => resolve();
-          req.onblocked = () => resolve();
+          req.onerror = () => reject(req.error ?? new Error(`Impossible de supprimer ${name}`));
+          req.onblocked = () => reject(new Error(`Suppression de ${name} bloquée`));
         }),
     ),
   );

@@ -80,6 +80,8 @@ export interface MediaAttachmentMeta {
   mimetype: string;
   size: number | null;
   encryptedFile: EncryptedFile | null;
+  /** True when the containing room requires E2EE; plaintext media must be refused. */
+  roomEncrypted: boolean;
   mxcUrl: string | null;
   thumbnailFile: EncryptedFile | null;
   thumbnailMxcUrl: string | null;

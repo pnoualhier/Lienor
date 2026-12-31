@@ -27,6 +27,28 @@ REQUIRED_KEYS=(
   ALBUM_MAX_BYTES
 )
 
+# Parse KEY=VALUE files without executing their contents. This is important for
+# --check, which may be run on a file supplied by somebody else.
+declare -A ENV_VALUES=()
+load_env_file() {
+  local env_file="$1"
+  local line key value
+  ENV_VALUES=()
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    line="${line%$'\r'}"
+    if [[ "${line}" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]]; then
+      key="${BASH_REMATCH[2]}"
+      value="${BASH_REMATCH[3]}"
+      value="${value#"${value%%[![:space:]]*}"}"
+      value="${value%"${value##*[![:space:]]}"}"
+      if (( ${#value} >= 2 )) && [[ ( "${value:0:1}" == '"' && "${value: -1}" == '"' ) || ( "${value:0:1}" == "'" && "${value: -1}" == "'" ) ]]; then
+        value="${value:1:${#value}-2}"
+      fi
+      ENV_VALUES["${key}"]="${value}"
+    fi
+  done < "${env_file}"
+}
+
 check_env_file() {
   local env_file="${1:-.env}"
   if [[ ! -f "${env_file}" ]]; then
@@ -36,15 +58,12 @@ check_env_file() {
 
   local missing=0
   local placeholder=0
-  local val
+  local val admin_token
 
-  set -a
-  # shellcheck disable=SC1090
-  source "${env_file}"
-  set +a
+  load_env_file "${env_file}"
 
   for key in "${REQUIRED_KEYS[@]}"; do
-    val="${!key-}"
+    val="${ENV_VALUES[${key}]-}"
     if [[ -z "${val}" ]]; then
       echo "[manquant] Variable indispensable vide ou absente : ${key}" >&2
       missing=1
@@ -54,7 +73,8 @@ check_env_file() {
     fi
   done
 
-  if (( ${#LIENOR_ADMIN_API_TOKEN} < 24 )); then
+  admin_token="${ENV_VALUES[LIENOR_ADMIN_API_TOKEN]-}"
+  if (( ${#admin_token} < 24 )); then
     echo "[faible] LIENOR_ADMIN_API_TOKEN doit contenir au moins 24 caractères." >&2
     missing=1
   fi
@@ -65,10 +85,10 @@ check_env_file() {
   fi
 
   echo "[ok] Toutes les variables indispensables de ${env_file} sont renseignées (aucun secret affiché)."
-  if [[ -z "${SYNAPSE_ADMIN_ACCESS_TOKEN-}" ]]; then
+  if [[ -z "${ENV_VALUES[SYNAPSE_ADMIN_ACCESS_TOKEN]-}" ]]; then
     echo "[info] SYNAPSE_ADMIN_ACCESS_TOKEN est vide : à compléter après le premier démarrage Synapse."
   fi
-  if [[ -z "${VAPID_PUBLIC_KEY-}" || -z "${VAPID_PRIVATE_KEY-}" ]]; then
+  if [[ -z "${ENV_VALUES[VAPID_PUBLIC_KEY]-}" || -z "${ENV_VALUES[VAPID_PRIVATE_KEY]-}" ]]; then
     echo "[info] Clés VAPID non configurées : les notifications Web Push resteront inactives tant qu'elles sont vides."
   fi
   return 0
@@ -85,6 +105,15 @@ ACME_EMAIL="${2:-}"
 if [[ -z "${DOMAIN}" || -z "${ACME_EMAIL}" ]]; then
   echo "Usage: $0 <domaine> <email_acme>" >&2
   echo "       $0 --check [chemin_env]" >&2
+  exit 1
+fi
+
+if [[ ! "${DOMAIN}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ || "${DOMAIN}" == *".."* ]]; then
+  echo "Erreur: domaine invalide ; utilisez un nom DNS sans espaces ni caractères spéciaux." >&2
+  exit 1
+fi
+if [[ ! "${ACME_EMAIL}" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+  echo "Erreur: adresse email ACME invalide." >&2
   exit 1
 fi
 
@@ -126,6 +155,8 @@ LIENOR_ADMIN_API_TOKEN="${ADMIN_API_TOKEN}"
 MFA_ENCRYPTION_KEY="${MFA_KEY}"
 SYNAPSE_ADMIN_ACCESS_TOKEN=""
 SESSION_TTL_HOURS="24"
+SESSION_ABSOLUTE_MAX_DAYS="30"
+INVITE_DEFAULT_TTL_HOURS="72"
 LOGIN_MAX_ATTEMPTS="5"
 LOGIN_LOCKOUT_MINUTES="15"
 
@@ -162,10 +193,10 @@ check_env_file .env
 
 # Rendu de homeserver.yaml + log.config + clé de signature dans le volume Docker synapse_config
 if command -v docker >/dev/null 2>&1; then
-  set -a
-  # shellcheck disable=SC1091
-  source .env
-  set +a
+  load_env_file .env
+  for key in "${!ENV_VALUES[@]}"; do
+    export "${key}=${ENV_VALUES[${key}]}"
+  done
 
   if [[ ! -f "deploy/synapse/homeserver.yaml.template" || ! -f "deploy/synapse/log.config" ]]; then
     echo "Erreur: modèles Matrix Synapse introuvables dans deploy/synapse/." >&2

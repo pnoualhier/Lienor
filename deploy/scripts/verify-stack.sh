@@ -11,10 +11,18 @@ fi
 
 ./deploy/scripts/init-env.sh --check .env
 
-set -a
-# shellcheck disable=SC1091
-source .env
-set +a
+while IFS= read -r line || [[ -n "${line}" ]]; do
+  if [[ "${line}" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]]; then
+    key="${BASH_REMATCH[2]}"
+    value="${BASH_REMATCH[3]}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if (( ${#value} >= 2 )) && [[ ( "${value:0:1}" == '"' && "${value: -1}" == '"' ) || ( "${value:0:1}" == "'" && "${value: -1}" == "'" ) ]]; then
+      value="${value:1:${#value}-2}"
+    fi
+    export "${key}=${value}"
+  fi
+done < .env
 
 BASE_URL="https://${LIENOR_DOMAIN}"
 
@@ -67,7 +75,31 @@ fi
 
 echo "8) Test de persistance des volumes après redémarrage..."
 docker compose restart postgres-app postgres-matrix backend synapse
-sleep 8
+
+wait_for_service() {
+  local service="$1"
+  local container_id status attempt
+  container_id="$(docker compose ps -q "${service}")"
+  if [[ -z "${container_id}" ]]; then
+    echo "ALERTE: conteneur introuvable pour ${service}." >&2
+    return 1
+  fi
+  for attempt in {1..30}; do
+    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${container_id}" 2>/dev/null || true)"
+    if [[ "${status}" == "healthy" || "${status}" == "running" ]]; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo "ALERTE: ${service} n'est pas healthy après redémarrage (état: ${status:-inconnu})." >&2
+  docker compose ps
+  return 1
+}
+
+for service in postgres-app postgres-matrix backend synapse; do
+  wait_for_service "${service}"
+done
+
 docker compose exec -T backend alembic current
 curl -fsS "${BASE_URL}/api/v1/health" && echo ""
 

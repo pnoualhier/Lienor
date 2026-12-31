@@ -93,9 +93,25 @@ async function withStore<T>(
     const tx = db.transaction(storeName, mode);
     const store = tx.objectStore(storeName);
     const req = fn(store);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Erreur IndexedDB'));
-    tx.oncomplete = () => db.close();
+    let result!: T;
+    req.onsuccess = () => {
+      result = req.result;
+    };
+    req.onerror = () => {
+      // The transaction abort/error handlers provide the final promise result.
+    };
+    tx.oncomplete = () => {
+      db.close();
+      resolve(result);
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error ?? req.error ?? new Error('Erreur IndexedDB'));
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error ?? new Error('Transaction IndexedDB annulée'));
+    };
   });
 }
 
@@ -216,10 +232,10 @@ export async function updateQueuedOperation(op: QueuedOperation): Promise<void> 
 
 export async function clearOfflineCache(): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     const req = indexedDB.deleteDatabase(DB_NAME);
     req.onsuccess = () => resolve();
-    req.onerror = () => resolve();
-    req.onblocked = () => resolve();
+    req.onerror = () => reject(req.error ?? new Error('Impossible de purger le cache hors ligne'));
+    req.onblocked = () => reject(new Error('Purge du cache hors ligne bloquée par un autre onglet'));
   });
 }

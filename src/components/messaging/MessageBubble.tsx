@@ -46,6 +46,7 @@ function GenericEncryptedMediaView({ media }: { media: MediaAttachmentMeta }) {
       encryptedFile: media.kind === 'image' ? media.thumbnailFile ?? media.encryptedFile : media.encryptedFile,
       mxcUrl: media.kind === 'image' ? media.thumbnailMxcUrl ?? media.mxcUrl : media.mxcUrl,
       mimetype: media.mimetype,
+      roomEncrypted: media.roomEncrypted,
     })
       .then((blob) => {
         if (cancelled) return;
@@ -76,6 +77,7 @@ function GenericEncryptedMediaView({ media }: { media: MediaAttachmentMeta }) {
         encryptedFile: media.encryptedFile,
         mxcUrl: media.mxcUrl,
         mimetype: media.mimetype,
+        roomEncrypted: media.roomEncrypted,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

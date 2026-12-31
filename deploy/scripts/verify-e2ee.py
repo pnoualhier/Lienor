@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""
-Lienor — Script de validation réelle E2EE et isolation Matrix Synapse (Debian).
+"""Contrôles serveur PARTIELS d'isolation Matrix — jamais un verdict E2EE global.
 
-Exécuté contre une instance Synapse réelle avec 3 comptes de test déjà créés
-(via l'API admin ou `register_new_matrix_user`). Aucun résultat n'est simulé.
+Exécuté contre une instance Synapse réelle avec 3 comptes de test déjà créés.
+Ce script ne chiffre/déchiffre aucun message et ne valide ni Rust Crypto, ni Megolm,
+ni SAS/SSSS, ni la récupération de clés, ni les médias authentifiés MSC3916.
+Les catégories non exécutées sont affichées explicitement à la fin.
 
-Usage :
+Pour le scénario client réel Alice/Bob avec matrix-js-sdk et Rust Crypto :
+  MATRIX_URL=http://127.0.0.1:18008 \\
+  TEST_USER_A=alice TEST_PASS_A=... TEST_USER_B=bob TEST_PASS_B=... \\
+  TEST_USER_C=eve TEST_PASS_C=... \\
+  bun deploy/scripts/verify-e2ee-integration.ts
+
+Usage du présent contrôle serveur :
   MATRIX_URL=https://lienor.votredomaine.tld \\
   TEST_USER_A=test_alice TEST_PASS_A=... \\
   TEST_USER_B=test_bob   TEST_PASS_B=... \\
@@ -54,6 +61,14 @@ def main() -> None:
         mxid_b, dev_b1, tok_b1 = login(http, base, ub, pb, "lienor-verify-b1")
         mxid_c, dev_c1, tok_c1 = login(http, base, uc, pc, "lienor-verify-c1")
         print(f"[OK] 3 comptes connectés ({mxid_a}, {mxid_b}, {mxid_c}) + 2e appareil A ({dev_a2})")
+        devices_res = http.get(
+            f"{base}/_matrix/client/v3/devices",
+            headers={"Authorization": f"Bearer {tok_a1}"},
+        )
+        assert devices_res.status_code == 200, f"Liste des appareils indisponible ({devices_res.status_code})"
+        device_ids = {device.get("device_id") for device in devices_res.json().get("devices", [])}
+        assert dev_a1 in device_ids and dev_a2 in device_ids, "Les deux appareils A ne sont pas listés"
+        print("[OK] Deux appareils A listés par le serveur (liste seulement, pas un test cryptographique)")
 
         try:
             # 2. Création d'un salon privé chiffré entre A et B uniquement
@@ -112,22 +127,19 @@ def main() -> None:
             assert msgs_c.status_code in (403, 404), f"C a pu lire le salon ({msgs_c.status_code})"
             print("[OK] Utilisateur non autorisé C bloqué (join & lecture refusés)")
 
-            # 6. Vérifier MSC3916 : média non authentifié refusé
-            unauth_media = http.get(f"{base}/_matrix/media/v3/download/localhost/fake")
-            assert unauth_media.status_code in (401, 403, 404), f"Media non auth: {unauth_media.status_code}"
-            auth_media_missing = http.get(
-                f"{base}/_matrix/client/v1/media/download/invalid.example/nonexistent",
-                headers={},
-            )
-            assert auth_media_missing.status_code in (401, 403, 404)
-            print("[OK] Points d'accès média authentifiés protégés (MSC3916)")
+            # 6. Les sondes média avec ressources fictives ne prouvent pas MSC3916.
+            print("[NON EXÉCUTÉ] Chiffrement/déchiffrement des messages Alice/Bob (utiliser le script Bun client).")
+            print("[NON EXÉCUTÉ] Médias chiffrés, intégrité et contrôle d'accès MSC3916.")
+            print("[NON EXÉCUTÉ] SAS, SSSS, sauvegarde/restauration et partage cryptographique multi-appareils.")
+            print("[INFO] Fédération et options de homeserver.yaml : à contrôler sur le serveur, pas via cette API.")
 
-            # 7. Vérifier que l'API admin Synapse est bloquée publiquement
+            # 7. Vérifier que l'API admin Synapse n'est pas accessible publiquement.
             admin_probe = http.get(f"{base}/_synapse/admin/v1/users/{mxid_a}")
-            assert admin_probe.status_code in (403, 404), f"Admin Synapse exposé ({admin_probe.status_code})"
-            print("[OK] API d'administration Synapse bloquée publiquement")
+            assert admin_probe.status_code in (401, 403, 404), f"Admin Synapse exposé ({admin_probe.status_code})"
+            print(f"[OK] API d'administration Synapse non accessible publiquement (HTTP {admin_probe.status_code})")
 
-            print("\nSUCCÈS — Tous les contrôles serveur E2EE et d'isolation ont réussi.")
+            print("\nRÉSULTAT GLOBAL : PARTIEL — contrôles serveur listés réussis.")
+            print("Cette exécution ne valide ni E2EE, ni MSC3916, ni SAS/SSSS, ni la restauration, ni le multi-appareils cryptographique.")
         finally:
             # Nettoyage des sessions de test créées par ce script
             for tok in (tok_a1, tok_a2, tok_b1, tok_c1):

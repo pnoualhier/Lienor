@@ -163,14 +163,9 @@ sw.addEventListener('push', (event) => {
 
   const kind = parsed.kind && DEFAULT_NOTIFICATION_COPY[parsed.kind] ? parsed.kind : 'direct';
   const fallback = DEFAULT_NOTIFICATION_COPY[kind] ?? DEFAULT_NOTIFICATION_COPY['direct']!;
-  const title =
-    typeof parsed.title === 'string' && parsed.title.trim().length > 0
-      ? parsed.title.slice(0, 60)
-      : fallback.title;
-  const body =
-    typeof parsed.body === 'string' && parsed.body.trim().length > 0
-      ? parsed.body.slice(0, 140)
-      : fallback.body;
+  // Push payloads are untrusted: never render their title/body, even if a sender includes text.
+  const title = fallback.title;
+  const body = fallback.body;
   const targetUrl = sanitizeSameOriginPath(parsed.url);
 
   pushEvent.waitUntil(

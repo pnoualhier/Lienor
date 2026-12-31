@@ -30,6 +30,14 @@ interface RequestOptions {
   headers?: Record<string, string>;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Statuses whose valid JSON body should be returned to the caller. */
+  acceptedStatuses?: number[];
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
 }
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -78,7 +86,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     const isJson = contentType.includes('application/json');
     const payload: unknown = isJson ? await response.json() : null;
 
-    if (!response.ok) {
+    if (!response.ok && !options.acceptedStatuses?.includes(response.status)) {
+      if (response.status === 401 && options.token) {
+        unauthorizedHandler?.();
+      }
       if (isApiErrorPayload(payload)) {
         throw new AppError({
           code: payload.error.code,
@@ -121,7 +132,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 export const lienorApi = {
   getLiveness: (signal?: AbortSignal) => apiRequest<LivenessResponse>('/health', { signal }),
   getReadiness: (signal?: AbortSignal) =>
-    apiRequest<ReadinessResponse>('/api/v1/health', { signal }),
+    apiRequest<ReadinessResponse>('/api/v1/health', { signal, acceptedStatuses: [503] }),
 
   // Auth
   login: (body: { username: string; password: string; device_name: string }) =>

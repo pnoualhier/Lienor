@@ -27,9 +27,16 @@ function modulesApiUrl(path = ''): string {
   return `${base}/api/v1/modules${path}`;
 }
 
+function failClosedCatalog(): ModuleDescriptor[] {
+  return DEFAULT_MODULE_CATALOG.map((module) => ({
+    ...module,
+    enabled: module.status === 'core' ? module.enabled : false,
+  }));
+}
+
 export function ModulesProvider({ children }: { children: ReactNode }) {
   const { accessToken } = useAuth();
-  const [modules, setModules] = useState<ModuleDescriptor[]>(DEFAULT_MODULE_CATALOG);
+  const [modules, setModules] = useState<ModuleDescriptor[]>(failClosedCatalog);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,14 +46,17 @@ export function ModulesProvider({ children }: { children: ReactNode }) {
     try {
       const response = await fetch(modulesApiUrl());
       if (!response.ok) {
-        return;
+        throw new Error(`Catalogue serveur indisponible (${response.status})`);
       }
       const data = (await response.json()) as ModuleDescriptor[];
-      if (Array.isArray(data) && data.length > 0) {
-        setModules(data);
+      if (!Array.isArray(data) || data.length === 0) {
+        throw new Error('Catalogue serveur vide ou invalide');
       }
+      setModules(data);
     } catch {
-      // Backend unreachable locally: keep static registry metadata (never fake user data).
+      // Do not leave optional modules enabled when the backend cannot confirm their state.
+      setModules(failClosedCatalog());
+      setError('État des modules non confirmé par le serveur.');
     } finally {
       setLoading(false);
     }

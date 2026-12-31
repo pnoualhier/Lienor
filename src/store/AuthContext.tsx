@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { clearOfflineCache, saveCachedProfile } from '../matrix/offlineStore.ts';
+import { AppError } from '../lib/errors.ts';
 import { clearLocalAlbumKeys } from '../services/albumCrypto.ts';
-import { lienorApi } from '../services/apiClient.ts';
+import { lienorApi, setUnauthorizedHandler } from '../services/apiClient.ts';
+import { unsubscribeDeviceWebPush } from '../services/notificationsService.ts';
 import type { LoginResponse, MemberSummary } from '../types/api.ts';
 
 function persistDisplayProfile(m: MemberSummary): void {
@@ -63,6 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpiresAt(null);
   }, []);
 
+  useEffect(() => {
+    setUnauthorizedHandler(clearSession);
+    return () => setUnauthorizedHandler(null);
+  }, [clearSession]);
+
   const refreshMe = useCallback(async () => {
     if (!accessToken) {
       return;
@@ -73,21 +80,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPermissions(me.permissions);
       setSessionExpiresAt(me.session_expires_at);
       persistDisplayProfile(me.member);
-    } catch {
-      clearSession();
+    } catch (error) {
+      // A network failure must not log the user out; only an expired/revoked session does.
+      if (error instanceof AppError && error.status === 401) {
+        clearSession();
+      }
     }
   }, [accessToken, clearSession]);
 
   const logout = useCallback(async () => {
     if (accessToken) {
       try {
+        await unsubscribeDeviceWebPush(accessToken);
+      } catch {
+        // Local logout must still proceed if the notification server is unavailable.
+      }
+      try {
         await lienorApi.logout(accessToken);
       } catch {
         // Always clear local in-memory session even if backend already expired/revoked it.
       }
     }
-    await clearOfflineCache();
-    await clearLocalAlbumKeys();
+    const cleanupResults = await Promise.allSettled([clearOfflineCache(), clearLocalAlbumKeys()]);
+    if (cleanupResults.some((result) => result.status === 'rejected')) {
+      // Do not report a successful purge when IndexedDB is still blocked; local session logout continues.
+      console.warn('Certaines données locales n’ont pas pu être purgées.');
+    }
     clearSession();
   }, [accessToken, clearSession]);
 

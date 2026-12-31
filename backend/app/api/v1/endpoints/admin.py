@@ -138,6 +138,7 @@ async def suspend_member(
     revoked_count = await revoke_all_member_sessions(db, target.id, reason="member_suspended")
 
     matrix_disabled = False
+    matrix_error: str | None = None
     if target.matrix_user_id and target.matrix_provision_status == "provisioned":
         synapse = SynapseAdminClient()
         if synapse.is_configured:
@@ -147,6 +148,7 @@ async def suspend_member(
                 matrix_disabled = True
             except SynapseProvisionError as exc:
                 target.matrix_provision_error = exc.code
+                matrix_error = exc.message
 
     await record_audit_event(
         db,
@@ -157,6 +159,11 @@ async def suspend_member(
     )
     await db.commit()
     await db.refresh(target)
+    if matrix_error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Compte suspendu localement, mais désactivation Matrix impossible : {matrix_error}",
+        )
     return build_member_summary(target)
 
 
@@ -182,6 +189,7 @@ async def reactivate_member(
     target.locked_until = None
 
     matrix_reactivated = False
+    matrix_error: str | None = None
     if target.matrix_user_id and target.matrix_provision_status == "disabled":
         synapse = SynapseAdminClient()
         if synapse.is_configured:
@@ -192,6 +200,7 @@ async def reactivate_member(
                 matrix_reactivated = True
             except SynapseProvisionError as exc:
                 target.matrix_provision_error = exc.code
+                matrix_error = exc.message
 
     await record_audit_event(
         db,
@@ -202,6 +211,11 @@ async def reactivate_member(
     )
     await db.commit()
     await db.refresh(target)
+    if matrix_error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Compte réactivé localement, mais réactivation Matrix impossible : {matrix_error}",
+        )
     return build_member_summary(target)
 
 
@@ -266,6 +280,11 @@ async def retry_matrix_provisioning(
     target = res.scalar_one_or_none()
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membre introuvable.")
+    if target.role in ("owner", "admin") and "roles:assign_admin" not in context.permissions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul un propriétaire peut relancer le provisionnement Matrix d’un administrateur ou propriétaire.",
+        )
     if target.matrix_provision_status == "provisioned":
         return build_member_summary(target)
 
@@ -273,13 +292,20 @@ async def retry_matrix_provisioning(
     temp_password = generate_secure_token(24)
     try:
         mxid = target.matrix_user_id or format_matrix_user_id(target.username)
-        if not await synapse.user_exists(mxid):
-            await synapse.provision_user(
-                matrix_user_id=mxid,
-                display_name=target.display_name,
-                password=temp_password,
-                is_admin=False,
+        if await synapse.user_exists(mxid):
+            target.matrix_provision_status = "failed"
+            target.matrix_provision_error = "MATRIX_USER_EXISTS"
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cet identifiant Matrix existe déjà et ne peut pas être lié automatiquement.",
             )
+        await synapse.provision_user(
+            matrix_user_id=mxid,
+            display_name=target.display_name,
+            password=temp_password,
+            is_admin=False,
+        )
         target.matrix_user_id = mxid
         target.matrix_provision_status = "provisioned"
         target.matrix_provision_error = None
@@ -392,13 +418,14 @@ async def admin_revoke_member_devices(
         db, target.id, reason="admin_revoked_all"
     )
     revoked_matrix = 0
+    matrix_error: str | None = None
     if target.matrix_user_id and target.matrix_provision_status == "provisioned":
         synapse = SynapseAdminClient()
         if synapse.is_configured:
             try:
                 revoked_matrix = await synapse.delete_all_devices(target.matrix_user_id)
-            except SynapseProvisionError:
-                pass
+            except SynapseProvisionError as exc:
+                matrix_error = exc.message
 
     await record_audit_event(
         db,
@@ -408,6 +435,11 @@ async def admin_revoke_member_devices(
         metadata={"sessions": revoked_sessions, "matrix_devices": revoked_matrix},
     )
     await db.commit()
+    if matrix_error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Sessions Lienor révoquées, mais appareils Matrix non révoqués : {matrix_error}",
+        )
     return MessageResponse(
         message=f"{revoked_sessions} session(s) Lienor et {revoked_matrix} appareil(s) Matrix révoqués."
     )

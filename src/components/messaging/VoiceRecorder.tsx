@@ -130,6 +130,8 @@ export function VoiceRecorder({
           }
         }, 250);
       } catch (err) {
+        // getUserMedia may have succeeded before MediaRecorder construction/start failed.
+        stopTracks();
         if (!cancelled) {
           setError(
             err instanceof DOMException && err.name === 'NotAllowedError'

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   DEFAULT_NOTIFICATION_PREFS,
   isWithinQuietHours,
+  unsubscribeDeviceWebPush,
 } from '../../services/notificationsService.ts';
 
 function atTime(hours: number, minutes: number): Date {
@@ -43,4 +44,66 @@ describe('isWithinQuietHours', () => {
     expect(isWithinQuietHours(prefs, atTime(11, 59))).toBe(false);
     expect(isWithinQuietHours(prefs, atTime(14, 0))).toBe(false);
   });
+});
+
+test('unsubscribe removes the matching server subscription and then the browser subscription', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const calls: string[] = [];
+  const endpoint = 'https://push.example.com/subscription-1';
+  const subscription = {
+    endpoint,
+    unsubscribe: async () => {
+      calls.push('browser-unsubscribe');
+      return true;
+    },
+  };
+  const registration = {
+    pushManager: {
+      getSubscription: async () => subscription,
+    },
+  };
+
+  try {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { serviceWorker: { getRegistration: async () => registration } },
+    });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push(`${method} ${String(input)}`);
+      if (method === 'GET') {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              id: 'subscription-id',
+              endpoint,
+              endpoint_host: 'push.example.com',
+              device_label: 'Test',
+              is_active: true,
+              created_at: new Date().toISOString(),
+              last_used_at: null,
+            },
+          ],
+        } as Response;
+      }
+      return { ok: true, json: async () => ({ message: 'deleted' }) } as Response;
+    }) as typeof fetch;
+
+    await unsubscribeDeviceWebPush('test-token');
+
+    expect(calls).toEqual([
+      'GET /api/v1/notifications/subscriptions',
+      'DELETE /api/v1/notifications/subscriptions/subscription-id',
+      'browser-unsubscribe',
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  }
 });

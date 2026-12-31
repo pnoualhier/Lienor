@@ -112,6 +112,11 @@ async def register_by_invitation(
         )
 
     display_name = f"{payload.first_name.strip()} {payload.last_name.strip()}".strip()
+    if len(display_name) > 120:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Le nom d’affichage combiné ne doit pas dépasser 120 caractères.",
+        )
     matrix_user_id: str | None = None
     matrix_status = "pending"
     matrix_error: str | None = None

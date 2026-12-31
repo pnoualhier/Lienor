@@ -90,7 +90,8 @@ jobs:
 
           tpl = Path("deploy/synapse/homeserver.yaml.template").read_text(encoding="utf-8")
           for key, val in env.items():
-              tpl = tpl.replace(f"${{{key}}}", val)
+              placeholder = "$" + "{" + key + "}"
+              tpl = tpl.replace(placeholder, val)
           unresolved = re.findall(r"\$\{[A-Z0-9_]+\}", tpl)
           if unresolved:
               raise SystemExit(f"Unresolved Synapse variables: {sorted(set(unresolved))}")

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthContext, require_permission
 from app.core.database import get_db
-from app.models.foundation import FamilyMember
+from app.models.foundation import AppSetting, FamilyMember
 from app.models.modules import FamilyGroup, FamilyGroupMember, FamilyRelation
 from app.modules.guard import require_module_enabled
 
@@ -28,6 +28,24 @@ _ALLOWED_RELATIONS = {
     "cousin",
     "proche",
 }
+
+
+async def _guest_directory_allowed(db: AsyncSession) -> bool:
+    result = await db.execute(
+        select(AppSetting).where(AppSetting.key == "allow_guest_directory")
+    )
+    setting = result.scalar_one_or_none()
+    return bool(setting is not None and setting.value.get("value", False))
+
+
+async def _guest_visible_member_ids(context: AuthContext, db: AsyncSession) -> set[uuid.UUID]:
+    result = await db.execute(select(FamilyMember).where(FamilyMember.status == "active"))
+    return {
+        row.id
+        for row in result.scalars().all()
+        if row.id == context.member.id
+        or bool((row.privacy_preferences or {}).get("visible_to_guests", False))
+    }
 
 
 class FamilyMemberCard(BaseModel):
@@ -79,6 +97,8 @@ async def list_family_members(
     )
     rows = res.scalars().all()
     is_guest = context.member.role == "guest"
+    if is_guest and not await _guest_directory_allowed(db):
+        rows = [row for row in rows if row.id == context.member.id]
 
     cards: list[FamilyMemberCard] = []
     for row in rows:
@@ -104,9 +124,16 @@ async def list_family_members(
 
 @router.get("/relations", response_model=list[RelationSummary])
 async def list_relations(
-    _context: AuthContext = Depends(require_permission("family_space:read")),
+    context: AuthContext = Depends(require_permission("family_space:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[RelationSummary]:
+    if context.member.role == "guest":
+        if not await _guest_directory_allowed(db):
+            return []
+        visible_ids = await _guest_visible_member_ids(context, db)
+    else:
+        visible_ids = None
+
     res = await db.execute(select(FamilyRelation))
     return [
         RelationSummary(
@@ -116,6 +143,7 @@ async def list_relations(
             relation_type=r.relation_type,
         )
         for r in res.scalars().all()
+        if visible_ids is None or (r.member_a_id in visible_ids and r.member_b_id in visible_ids)
     ]
 
 
@@ -169,22 +197,32 @@ async def delete_relation(
 
 @router.get("/groups", response_model=list[GroupSummary])
 async def list_groups(
-    _context: AuthContext = Depends(require_permission("family_space:read")),
+    context: AuthContext = Depends(require_permission("family_space:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[GroupSummary]:
+    if context.member.role == "guest":
+        if not await _guest_directory_allowed(db):
+            return []
+        visible_ids = await _guest_visible_member_ids(context, db)
+    else:
+        visible_ids = None
+
     groups = (await db.execute(select(FamilyGroup).order_by(FamilyGroup.name.asc()))).scalars().all()
     memberships = (await db.execute(select(FamilyGroupMember))).scalars().all()
     by_group: dict[uuid.UUID, list[uuid.UUID]] = {}
-    for m in memberships:
-        by_group.setdefault(m.group_id, []).append(m.member_id)
+    for membership in memberships:
+        if visible_ids is not None and membership.member_id not in visible_ids:
+            continue
+        by_group.setdefault(membership.group_id, []).append(membership.member_id)
     return [
         GroupSummary(
-            id=g.id,
-            name=g.name,
-            description=g.description,
-            member_ids=by_group.get(g.id, []),
+            id=group.id,
+            name=group.name,
+            description=group.description,
+            member_ids=by_group.get(group.id, []),
         )
-        for g in groups
+        for group in groups
+        if visible_ids is None or by_group.get(group.id)
     ]
 
 

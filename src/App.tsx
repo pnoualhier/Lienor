@@ -76,9 +76,11 @@ export default function App() {
                         path="/espace-familial"
                         element={
                           <RequireAuth>
-                            <ModuleGuard moduleId="family_space">
-                              <FamilySpacePage />
-                            </ModuleGuard>
+                            <RequireAnyPermission permissions={['family_space:read']}>
+                              <ModuleGuard moduleId="family_space">
+                                <FamilySpacePage />
+                              </ModuleGuard>
+                            </RequireAnyPermission>
                           </RequireAuth>
                         }
                       />
@@ -86,9 +88,11 @@ export default function App() {
                         path="/albums"
                         element={
                           <RequireAuth>
-                            <ModuleGuard moduleId="albums">
-                              <AlbumsPage />
-                            </ModuleGuard>
+                            <RequireAnyPermission permissions={['albums:read']}>
+                              <ModuleGuard moduleId="albums">
+                                <AlbumsPage />
+                              </ModuleGuard>
+                            </RequireAnyPermission>
                           </RequireAuth>
                         }
                       />
@@ -96,9 +100,11 @@ export default function App() {
                         path="/calendrier"
                         element={
                           <RequireAuth>
-                            <ModuleGuard moduleId="calendar">
-                              <CalendarPage />
-                            </ModuleGuard>
+                            <RequireAnyPermission permissions={['calendar:read']}>
+                              <ModuleGuard moduleId="calendar">
+                                <CalendarPage />
+                              </ModuleGuard>
+                            </RequireAnyPermission>
                           </RequireAuth>
                         }
                       />
@@ -106,9 +112,11 @@ export default function App() {
                         path="/services"
                         element={
                           <RequireAuth>
-                            <ModuleGuard moduleId="organization">
-                              <ServicesPage />
-                            </ModuleGuard>
+                            <RequireAnyPermission permissions={['organization:read']}>
+                              <ModuleGuard moduleId="organization">
+                                <ServicesPage />
+                              </ModuleGuard>
+                            </RequireAnyPermission>
                           </RequireAuth>
                         }
                       />
@@ -137,6 +145,7 @@ export default function App() {
                               'invitations:read',
                               'audit:read',
                               'permissions:read',
+                              'family_settings:read',
                             ]}
                           >
                             <AdminPage />

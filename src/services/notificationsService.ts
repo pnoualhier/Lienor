@@ -245,13 +245,38 @@ export async function subscribeDeviceWebPush(
   };
 }
 
-export async function unsubscribeDeviceWebPush(): Promise<void> {
+export interface PushSubscriptionSummary {
+  id: string;
+  endpoint: string;
+  endpoint_host: string;
+  device_label: string;
+  is_active: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export async function unsubscribeDeviceWebPush(accessToken?: string): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  const reg = await navigator.serviceWorker.ready.catch(() => null);
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
   const sub = await reg?.pushManager?.getSubscription().catch(() => null);
-  if (sub) {
-    await sub.unsubscribe().catch(() => false);
+  if (!sub) return;
+
+  let serverError: unknown = null;
+  if (accessToken) {
+    try {
+      const subscriptions = await apiJson<PushSubscriptionSummary[]>('/subscriptions', accessToken);
+      const current = subscriptions.find((item) => item.endpoint === sub.endpoint);
+      if (current) {
+        await apiJson(`/subscriptions/${current.id}`, accessToken, { method: 'DELETE' });
+      }
+    } catch (error) {
+      serverError = error;
+    }
   }
+
+  // Always remove the browser subscription, even if the server is offline.
+  await sub.unsubscribe().catch(() => false);
+  if (serverError) throw serverError;
 }
 
 export async function triggerServerTestPush(

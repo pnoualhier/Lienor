@@ -1,6 +1,7 @@
 # Lienor — PWA, mode hors ligne, notifications push et messages vocaux
 
-> **Statut** : Implémenté — Prompt 4
+> **Statut** : Partiellement implémenté et partiellement testé — pré-validation partie 1/2.
+> Les tests unitaires/build ne valident pas Web Push, MediaRecorder, MSC3916 ou le parcours mobile réel.
 > **Architecture** : `vite-plugin-pwa` (`injectManifest`) + Service Worker dédié (`src/sw.ts`) + cache hors ligne IndexedDB séparé (`src/matrix/offlineStore.ts`) + API Web Push VAPID FastAPI (`backend/app/api/v1/endpoints/notifications.py`).
 
 ---
@@ -30,7 +31,7 @@
 | :--- | :--- | :--- |
 | **Cache Storage (Service Worker `src/sw.ts`)** | Uniquement fichiers statiques publics (JS, CSS, HTML, icônes, polices, WASM Rust Crypto `~4,7 Mo`). | Routes `/api/*`, `/_matrix/*`, `/_synapse/*` et `/health` forcées en **`NetworkOnly`** (aucune réponse privée ni jeton mis en cache HTTP). |
 | **IndexedDB `lienor-crypto-*`** | Clés privées Olm / Megolm / Cross-Signing (gérées par `matrix-js-sdk` Rust Crypto). | Jamais ouvert par le Service Worker ; protégé par verrou exclusif mono-onglet (`navigator.locks`). |
-| **IndexedDB `lienor-offline-cache`** | Instantanés **déjà déchiffrés** des salons/messages (plafonné à 150 messages/salon), profil d’affichage non sensible et file d’attente d’opérations (`send_text`, `send_edit`, `react`, `mark_read`). | Aucun mot de passe, aucun jeton Bearer ni code MFA. **Totalement effacé à la déconnexion explicite.** |
+| **IndexedDB `lienor-offline-cache`** | Instantanés **déjà déchiffrés** des salons/messages (plafonné à 150 messages/salon), profil d’affichage non sensible et file d’attente d’opérations (`send_text`, `send_edit`, `react`, `mark_read`). | Aucun mot de passe, aucun jeton Bearer ni code MFA. Purge demandée à la déconnexion ; une suppression bloquée remonte une erreur au lieu d’annoncer un faux succès. |
 
 - Les opérations en file d’attente repartent automatiquement dès le retour du réseau (`online` + synchronisation Matrix `Prepared`/`Syncing`), et repassent obligatoirement par le garde-fou `assertRoomEncrypted`.
 - L’envoi de **pièces jointes ou de messages vocaux chiffrés** requiert une connexion active (pas de mise en cache de blobs volumineux non chiffrés).
@@ -52,10 +53,56 @@
 - Tant que l’application est ouverte dans un onglet Safari classique, `PushManager` est indisponible : l’interface affiche un guide clair et bascule automatiquement sur le repli intégré (badges de messages non lus + bannières dans l’app).
 
 ### Déploiement VAPID sur Debian
-1. Générer une paire de clés EC P-256 dédiée (ex. via `py_vapid` ou `web-push generate-vapid-keys`).
-2. Renseigner `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` et `VAPID_SUBJECT` dans le `.env` du serveur Debian (modèle dans `deploy/.env.docker.example`).
-3. Appliquer la migration Alembic **`0003_push_notifications`** (`notification_preferences`, `push_subscriptions`).
-4. Les URLs d’abonnements push sont vérifiées côté backend (`https://` obligatoire, blocage des adresses privées/loopback/locales) et associées au membre authentifié.
+
+Les clés doivent être de vraies clés EC P-256 générées sur le serveur ; ne jamais en
+inventer, ne jamais les écrire dans le frontend et ne jamais committer la clé privée.
+Avec le venv backend, on peut générer un fichier temporaire protégé :
+
+```bash
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+umask 077
+python3 - <<'PY'
+import base64
+import os
+from pathlib import Path
+from cryptography.hazmat.primitives import serialization
+from py_vapid import Vapid
+
+v = Vapid()
+v.generate_keys()
+private_der = v.private_key.private_bytes(
+    serialization.Encoding.DER,
+    serialization.PrivateFormat.PKCS8,
+    serialization.NoEncryption(),
+)
+public_raw = v.public_key.public_bytes(
+    serialization.Encoding.X962,
+    serialization.PublicFormat.UncompressedPoint,
+)
+b64url = lambda value: base64.urlsafe_b64encode(value).rstrip(b"=").decode()
+path = Path("../vapid-keys.env")
+path.write_text(
+    f'VAPID_PUBLIC_KEY="{b64url(public_raw)}"\n'
+    f'VAPID_PRIVATE_KEY="{b64url(private_der)}"\n',
+    encoding="utf-8",
+)
+os.chmod(path, 0o600)
+print(f"Clés réelles écrites dans {path} (mode 600), à fusionner dans .env serveur.")
+PY
+```
+
+Puis renseigner `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` et `VAPID_SUBJECT` dans le
+`.env` Debian, appliquer la migration **`0003_push_notifications`**, et supprimer le
+fichier temporaire après fusion. Les URLs d’abonnements sont validées en HTTPS avec
+résolution DNS et refus des adresses privées/locales ; les redirections ne sont pas
+suivies par le transport push.
+
+**Limite actuelle** : seul `POST /api/v1/notifications/test` envoie un push de test.
+Aucun sender événementiel Matrix/Sygnal n’est déployé. Les heures silencieuses sont
+appliquées par le repli local avec l’heure du navigateur ; une application serveur des
+horaires par appareil nécessiterait de stocker un fuseau horaire explicite.
 
 ---
 
@@ -66,12 +113,13 @@
   - `audio/mp4` (Safari iOS / macOS),
   - `audio/ogg;codecs=opus` (repli Firefox).
 - **Flux complet** : enregistrement avec chronomètre (limite 5 min), arrêt, écoute locale avant envoi, suppression/annulation (avec coupure immédiate du micro), puis **chiffrement client `EncryptedFile` v2 (AES-256-CTR + SHA-256)** avant upload sur Synapse.
-- **Lecture (`VoiceMessagePlayer`)** : téléchargement authentifié MSC3916, vérification SHA-256 et déchiffrement local, lecture/pause, barre de progression déplaçable, durée et téléchargement.
+- **Lecture (`VoiceMessagePlayer`)** : téléchargement Matrix authentifié, vérification SHA-256 et déchiffrement local, lecture/pause, barre de progression déplaçable, durée et téléchargement. MSC3916 a été testé sur Synapse de laboratoire : un jeton est requis, mais il n’existe pas d’ACL média par salon ; seule la protection E2EE du contenu reste garantie sans les métadonnées.
 
 ---
 
-## 5. Matrice de validation multi-plateformes (à exécuter sur le déploiement HTTPS Debian)
+## 5. Matrice de validation multi-plateformes — **tests physiques non exécutés**
 
+> Les contextes Chromium de laboratoire ont validé la persistance IndexedDB et les échanges E2EE, mais pas cette matrice mobile/PWA.
 > Les tests ci-dessous requièrent des appareils réels et le certificat HTTPS de votre serveur Debian (Web Push, installation PWA et `MediaRecorder` iOS ne peuvent pas être simulés de manière fiable dans un environnement sans téléphone physique ni clés VAPID).
 
 | Scénario | Android (Chrome) | iPhone (Safari PWA) | Safari macOS | Chrome Desktop | Firefox Desktop |

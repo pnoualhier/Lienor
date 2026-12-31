@@ -16,6 +16,24 @@ import type {
 
 type AdminTab = 'members' | 'invitations' | 'modules' | 'settings' | 'permissions' | 'audit';
 
+const ADMIN_TAB_PERMISSIONS: Record<AdminTab, string> = {
+  members: 'members:read',
+  invitations: 'invitations:read',
+  modules: 'permissions:read',
+  settings: 'family_settings:read',
+  permissions: 'permissions:read',
+  audit: 'audit:read',
+};
+
+const ADMIN_TAB_ORDER: AdminTab[] = [
+  'members',
+  'invitations',
+  'modules',
+  'settings',
+  'permissions',
+  'audit',
+];
+
 const roleLabels: Record<Role, string> = {
   owner: 'Propriétaire',
   admin: 'Administrateur',
@@ -32,7 +50,9 @@ const invitationStatusLabels: Record<string, string> = {
 
 export function AdminPage() {
   const { accessToken, member: currentMember, hasPermission } = useAuth();
-  const [activeTab, setActiveTab] = useState<AdminTab>('members');
+  const [activeTab, setActiveTab] = useState<AdminTab>(
+    () => ADMIN_TAB_ORDER.find((tab) => hasPermission(ADMIN_TAB_PERMISSIONS[tab])) ?? 'members',
+  );
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
 
   const [members, setMembers] = useState<MemberSummary[]>([]);
@@ -73,8 +93,21 @@ export function AdminPage() {
   );
 
   useEffect(() => {
+    if (familySettings?.default_invitation_ttl_hours) {
+      setInviteTtlHours(familySettings.default_invitation_ttl_hours);
+    }
+  }, [familySettings]);
+
+  useEffect(() => {
     void loadTabData(activeTab);
   }, [activeTab, loadTabData]);
+
+  useEffect(() => {
+    if (!hasPermission(ADMIN_TAB_PERMISSIONS[activeTab])) {
+      const next = ADMIN_TAB_ORDER.find((tab) => hasPermission(ADMIN_TAB_PERMISSIONS[tab]));
+      if (next) setActiveTab(next);
+    }
+  }, [activeTab, hasPermission]);
 
   if (!accessToken) return null;
 
@@ -137,12 +170,12 @@ export function AdminPage() {
   };
 
   const tabs: { id: AdminTab; label: string; visible: boolean }[] = [
-    { id: 'members', label: 'Membres', visible: hasPermission('members:read') },
-    { id: 'invitations', label: 'Invitations', visible: hasPermission('invitations:read') },
-    { id: 'modules', label: 'Modules', visible: hasPermission('permissions:read') },
-    { id: 'settings', label: 'Paramètres', visible: hasPermission('family_settings:read') },
-    { id: 'permissions', label: 'Permissions', visible: hasPermission('permissions:read') },
-    { id: 'audit', label: 'Journal', visible: hasPermission('audit:read') },
+    { id: 'members', label: 'Membres', visible: hasPermission(ADMIN_TAB_PERMISSIONS.members) },
+    { id: 'invitations', label: 'Invitations', visible: hasPermission(ADMIN_TAB_PERMISSIONS.invitations) },
+    { id: 'modules', label: 'Modules', visible: hasPermission(ADMIN_TAB_PERMISSIONS.modules) },
+    { id: 'settings', label: 'Paramètres', visible: hasPermission(ADMIN_TAB_PERMISSIONS.settings) },
+    { id: 'permissions', label: 'Permissions', visible: hasPermission(ADMIN_TAB_PERMISSIONS.permissions) },
+    { id: 'audit', label: 'Journal', visible: hasPermission(ADMIN_TAB_PERMISSIONS.audit) },
   ];
 
   return (

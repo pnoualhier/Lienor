@@ -1,5 +1,7 @@
 from app.core.permissions import MODULE_PERMISSIONS_CATALOG, compute_effective_permissions
+from app.core.database import Base
 from app.modules.registry import MODULE_REGISTRY, get_dependents, get_module_definition
+import app.models  # noqa: F401  # Register all SQLAlchemy models for Alembic metadata.
 
 
 def test_registry_contains_expected_statuses() -> None:
@@ -57,3 +59,14 @@ def test_role_permissions_for_modular_platform() -> None:
     )
     assert "permissions:update" in owner_perms
     assert "roles:assign_admin" in owner_perms
+
+
+def test_alembic_metadata_registers_module_tables() -> None:
+    assert {
+        "module_states",
+        "family_relations",
+        "albums",
+        "calendar_events",
+        "family_polls",
+        "poll_votes",
+    } <= set(Base.metadata.tables)

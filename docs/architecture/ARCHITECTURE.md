@@ -1,8 +1,10 @@
 # Lienor — Architecture Générale et Conception Technique
 
-> **Statut du document** : Proposition d'architecture (Phase 0 — Conception) — **En attente de validation humaine**
+> **Statut du document** : Conception historique — V1 partiellement implémentée, pré-validation partie 1/2.
+> Les parties décrivant Sygnal, `whoami` ou une instance PostgreSQL unique sont des propositions
+> non alignées avec le code actuel ; se référer à `ROADMAP.md` pour l’état réellement validé.
 > **Cible d'hébergement** : Serveur privé Debian (auto-hébergé, Docker Compose)
-> **Accès** : Application familiale privée, strictement sur invitation (aucune inscription publique, aucune fédération Matrix par défaut).
+> **Accès** : Application familiale privée visant l’accès sur invitation ; fédération et inscription publique à vérifier sur Synapse réel.
 
 ---
 
@@ -29,12 +31,12 @@ L'architecture retenue (**React/TypeScript/Vite PWA + FastAPI + PostgreSQL + Mat
 | Composant | Version cible / Branche | Contraintes de compatibilité | Statut |
 | :--- | :--- | :--- | :--- |
 | **OS hôte** | **Debian 13 (Trixie)** (ou Debian 12 Bookworm LTS) | Docker Engine + plugin `docker compose` v2+ | Compatible |
-| **PostgreSQL** | **PostgreSQL 17** (image officielle `postgres:17-alpine`) | Requis ≥ 13 par Synapse ; compatible `psycopg` v3 et SQLAlchemy 2.0 ; encodage `UTF8`, collation `C.UTF-8` obligatoire pour Synapse | Compatible |
+| **PostgreSQL** | **PostgreSQL 17** (image officielle `postgres:17-alpine`) | Requis ≥ 13 par Synapse ; compatible `psycopg` v3 et SQLAlchemy 2.0 ; encodage `UTF8`, collations `C` pour Synapse 1.140 | Compatible |
 | **Matrix Synapse** | `ghcr.io/element-hq/synapse` (branche stable v1.14x–v1.16x+, tag figé en production) | Python ≥ 3.11 embarqué dans l'image ; `psycopg2` embarqué pour PG ; `enable_authenticated_media: true` (MSC3916) | Compatible |
 | **Python (Backend FastAPI)** | **Python 3.12+** (ou 3.13) | FastAPI ≥ 0.115, Pydantic v2, SQLAlchemy 2.0 `[asyncio]`, `psycopg[binary]` v3, Alembic | Compatible |
 | **React / TypeScript / Vite** | **React 19.x**, **TypeScript**, **Vite 8.x** | `matrix-js-sdk` est *framework-agnostic* (aucune dépendance React peer) ; éviter `matrix-react-sdk` (conflits peer React 19) | Compatible sous réserve de config Vite WASM |
 | **`matrix-js-sdk`** | **v45.x** (dernière version figée dans le lockfile) | Intègre et épingle `@matrix-org/matrix-sdk-crypto-wasm` (branche v19.x / `matrix-rust-sdk`) ; ne **pas** installer de version divergente de `matrix-sdk-crypto-wasm` | Compatible (version épinglée) |
-| **Sygnal (Push Gateway)** | Image officielle `matrixdotorg/sygnal` (branche stable, tag figé) | Support `webpush` avec clés VAPID (RFC 8291/8292) | Compatible |
+| **Sygnal (Push Gateway)** | Non déployé dans Docker Compose actuel | Prévu seulement pour un push événementiel futur ; le test Web Push direct VAPID est implémenté | Non implémenté |
 | **Reverse Proxy** | **Caddy 2.x** (recommandé) ou **Nginx** | TLS 1.2/1.3, support WebSockets (`wss://`), HTTP/2, en-têtes `X-Forwarded-*`, limites de taille upload pour médias | Compatible |
 | **Appels (Phase ultérieure)** | **LiveKit** + **`lk-jwt-service`** (MatrixRTC / MSC4143) ou `coturn` (1:1 legacy) | Nécessite ports UDP ouverts (ou TCP 7881 fallback) et sous-domaine `wss://` dédié | Reporté hors V1 |
 
@@ -99,7 +101,7 @@ flowchart TB
 
 **Principes d'isolation visibles dans ce diagramme :**
 1. **Un seul point d'entrée exposé** : le reverse proxy TLS (`443/tcp`). Ni PostgreSQL, ni FastAPI, ni Synapse, ni Sygnal ne sont exposés directement sur Internet.
-2. **Séparation stricte des bases de données** : deux bases distinctes et deux rôles PostgreSQL aux privilèges minimaux dans la même instance PostgreSQL (ou deux conteneurs si la charge l'exige ultérieurement).
+2. **Séparation stricte des bases de données** : Docker Compose actuel utilise deux conteneurs PostgreSQL et deux volumes (`postgres-app`/`lienor_app`, `postgres-matrix`/`synapse_db`) avec des rôles séparés.
 3. **Isolation cryptographique** : les clés privées E2EE restent exclusivement dans `IndexedDB` sur les appareils clients (et sauvegardées sous forme chiffrée côté Synapse via SSSS — jamais déchiffrables par le serveur).
 
 ---
@@ -121,16 +123,16 @@ sequenceDiagram
     API-->>Admin: Retourne lien d'invitation (token en clair affiché 1 seule fois)
     Admin->>Invite: Transmet le lien via canal externe sûr
 
-    Invite->>API: GET /api/v1/invitations/validate?token=... (ou POST body)
+    Invite->>API: POST /api/v1/invitations/validate (token dans le body JSON)
     API->>DB: Vérifie hash(token), expiration, non-consommé
     API-->>Invite: Invitation valide (métadonnées minimales)
 
-    Invite->>API: POST /api/v1/invitations/accept (token, username, display_name, password)
+    Invite->>API: POST /api/v1/auth/register (token, username, first_name, last_name, password)
     Note over API: Ne journalise jamais password ni token
     API->>SYN: Création compte via Admin API (désactivation inscription publique)
     SYN-->>API: matrix_user_id (@prenom:lienor.local)
     API->>DB: Transaction : crée profil member, marque invitation CONSUMED, log audit
-    API-->>Invite: Compte créé (sans stocker le password côté FastAPI)
+    API-->>Invite: Compte créé (hash Argon2id stocké côté FastAPI, mot de passe en clair non stocké)
 
     Invite->>SYN: POST /_matrix/client/v3/login (m.login.password)
     SYN-->>Invite: access_token, device_id, user_id
@@ -218,7 +220,7 @@ Le backend FastAPI est **volontairement minimal et découplé** : il ne duplique
 - Cycle de vie des **invitations familiales** (création par admin, validation, révocation, expiration, consommation atomique).
 - **Provisionnement des comptes** sur Synapse via l'API d'administration interne (alors que `enable_registration: false` sur Synapse).
 - Gestion des **métadonnées familiales applicatives** hors protocole Matrix (rôle applicatif `owner` / `admin` / `member`, statut actif/suspendu, date d'invitation, paramètres globaux du foyer).
-- **Validation des jetons Matrix** : authentification des requêtes vers `/api/v1/*` via vérification du `Bearer access_token` Matrix auprès de Synapse (`/_matrix/client/v3/account/whoami`, avec mise en cache courte durée en mémoire hashée en SHA-256 pour éviter de saturer Synapse) — **un seul système de mots de passe** (Synapse), pas de double authentification désynchronisée !
+- **Authentification Lienor** : sessions applicatives opaques (`Bearer` haché en base), rôles RBAC, MFA et synchronisation du mot de passe Matrix lors de l’inscription/réinitialisation ; ce n’est pas une validation `whoami` Matrix pour chaque appel.
 - **Journal d'audit administratif** (qui a invité qui, révocation de compte, changement de rôle) sans jamais journaliser de mots de passe, de jetons ou de contenus de messages.
 - **Configuration publique client** (`/api/v1/config`) exposant uniquement l'URL du homeserver, la clé publique VAPID et les indicateurs de fonctionnalités activées.
 - **Aide à la désactivation / révocation** : lors de la suspension d'un membre, FastAPI déclenche la désactivation sur Synapse (invalidation des jetons et appareils) et met à jour son statut interne.
@@ -226,7 +228,7 @@ Le backend FastAPI est **volontairement minimal et découplé** : il ne duplique
 ### Ce que FastAPI ne fait **pas**
 - Ne reçoit, ne stocke et ne transmet **aucune** clé privée E2EE ni phrase de récupération SSSS.
 - Ne proxie **pas** les messages ou les médias (le client parle directement à Synapse via le reverse proxy).
-- Ne stocke **aucun** mot de passe utilisateur en base `lienor_app`.
+- Ne stocke **pas de mot de passe en clair** en base `lienor_app` ; il stocke des hash Argon2id pour les comptes Lienor.
 - N'exécute pas de logique de synchronisation de messagerie.
 
 ---
@@ -235,17 +237,17 @@ Le backend FastAPI est **volontairement minimal et découplé** : il ne duplique
 
 | Domaine | Matrix Synapse | FastAPI (`lienor-api`) |
 | :--- | :--- | :--- |
-| Identifiants & mots de passe | **Source de vérité** (hachage Argon2 / bcrypt interne Synapse) | Aucun stockage de mot de passe |
-| Sessions & appareils (`device_id`) | **Source de vérité** (`access_token`, révocation, clés publiques d'appareil) | Vérifie les tokens via `whoami` (cache TTL court, clé SHA-256) |
+| Identifiants & mots de passe | Source Matrix pour les identités Matrix | Comptes Lienor avec hash Argon2id et synchronisation Matrix lors inscription/réinitialisation |
+| Sessions & appareils (`device_id`) | Source Matrix pour les devices Matrix | Sessions Lienor opaques hachées, révocation locale et gestion des devices Matrix |
 | Salons, membres de salon, permissions Matrix | **Source de vérité** (`power_levels`, `m.room.encryption`) | Peut consulter ou déclencher des actions admin contrôlées |
 | Messages & synchronisation | **Source de vérité** (`/sync`, événements chiffrés) | Aucun accès aux messages |
 | Pièces jointes & avatars | **Source de vérité** (`media_store`, MSC3916 authentifié) | Aucun stockage de médias |
 | Sauvegarde des clés E2EE (SSSS) | Stocke les **blobs chiffrés** (`key_backup`, `account_data`) | Aucun accès |
 | Invitations familiales privées | Désactivées (`enable_registration: false`) | **Source de vérité** (tokens hachés, rôles initiaux, expiration) |
 | Rôles globaux du foyer & audit admin | Non gérés nativement | **Source de vérité** (`family_members`, `audit_logs`) |
-| Push notifications | Évalue les `push_rules` et appelle Sygnal | Expose uniquement la clé publique VAPID via `/config` |
+| Push notifications | Pas de sender événementiel Sygnal déployé | Test Web Push direct VAPID et abonnements par membre ; clé publique seulement exposée |
 
-### Configuration cible Synapse (principes)
+### Configuration cible Synapse (principes — à vérifier sur instance réelle)
 - **Fédération désactivée** : `federation_domain_whitelist: []`, aucun listener fédération exposé, `/.well-known/matrix/server` non publié.
 - **Inscription publique fermée** : `enable_registration: false`.
 - **Chiffrement obligatoire par défaut** : `encryption_enabled_by_default_for_room_type: all` (doublé de `m.room.encryption` forcé explicitement dans le frontend à chaque création de salon).
@@ -298,8 +300,10 @@ Le backend FastAPI est **volontairement minimal et découplé** : il ne duplique
 | **Badge d'icône** | Badging API partiellement supportée | Badging API supportée sur PWA installée (iOS 16.4+) |
 | **Politique payload V1** | **Opaque / réveil uniquement** (`event_id_only`) | **Opaque / réveil uniquement** (`event_id_only`) |
 
-### Conséquence architecturale (choix V1)
-Synapse envoie une notification minimale (`event_id_only`) à **Sygnal** (`type: webpush`, clés VAPID). Sygnal chiffre la charge utile selon RFC 8291 et la transmet au service push du navigateur. Le Service Worker affiche une notification générique (ex. *« Nouveau message sur Lienor »*) sans **jamais** exposer l'expéditeur en clair ni le contenu du message à Apple, Google ou Mozilla, et sans ouvrir `IndexeddbCryptoStore` depuis le Service Worker (préservant l'intégrité E2EE). L'utilisateur touche la notification → la PWA s'ouvre → `/sync` récupère et déchiffre le message localement.
+### Conséquence architecturale (état actuel)
+Le backend expose un test Web Push direct VAPID et le Service Worker affiche toujours un texte opaque.
+**Sygnal et l’envoi événementiel Matrix ne sont pas déployés** ; les notifications de messages en arrière-plan
+ne sont donc pas validées. Le repli local reste opaque et ne lit pas les clés IndexedDB Crypto.
 
 > **Compromis documenté** : En V1, l'utilisateur ne voit pas l'aperçu du message ni le nom de l'expéditeur sur l'écran verrouillé (en échange d'une confidentialité maximale et d'une absence de risque de corruption IndexedDB).
 
@@ -365,7 +369,7 @@ lienor/
 ├── backend/                        # API FastAPI (Python 3.12+)
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── deps.py             # Injection DB, auth Matrix whoami, RBAC
+│   │   │   ├── deps.py             # Injection DB, sessions Lienor, RBAC
 │   │   │   └── v1/
 │   │   │       ├── routers/
 │   │   │       │   ├── audit.py
@@ -400,8 +404,7 @@ lienor/
 │   ├── sygnal/
 │   │   └── sygnal.yaml.template
 │   ├── scripts/
-│   │   ├── backup.sh               # Sauvegarde chiffrée PG + médias + clés serveur
-│   │   └── restore-check.sh        # Test périodique de restauration
+│   │   ├── # Sauvegardes automatisées non implémentées (backup.sh / restore-check.sh à créer séparément)
 │   ├── .env.example
 │   └── docker-compose.yml
 └── README.md
@@ -411,12 +414,15 @@ lienor/
 
 ## 13. Stratégie de tests
 
+> La partie 1 a exécuté les tests unitaires Bun/pytest et les builds locaux. La partie 2 a également exécuté des scénarios Synapse/Rust Crypto et Chromium/IndexedDB en laboratoire.
+> Les intégrations backend sur PostgreSQL réel, les tests mobiles, le déploiement réseau et les restaurations Debian restent des cibles non validées.
+
 | Niveau | Cible | Outils prévus | Scénarios critiques |
 | :--- | :--- | :--- | :--- |
 | **Tests unitaires Backend** | Logique FastAPI (invitations, RBAC, masquage logs) | `pytest`, `pytest-asyncio` | Expiration/double consommation d'invitation, absence de fuite de tokens/mots de passe dans les logs, refus RBAC |
 | **Tests d'intégration Backend** | FastAPI + PostgreSQL réel + mock/instance Synapse | `pytest`, `httpx`, Testcontainers / Compose test | Migrations Alembic, atomicité transactionnelle d'acceptation d'invitation, révocation d'un membre |
-| **Tests unitaires Frontend** | Adaptateur Matrix, gestion d'erreurs, validation formulaires | `Vitest`, Testing Library | Calcul de chiffrement/déchiffrement fichier, détection mode `standalone` iOS, verrou multi-onglets |
-| **Tests E2E Multi-appareils** | Flux complets navigateur ↔ FastAPI ↔ Synapse | `Playwright` (2 contextes isolés = Alice & Bob) | Création compte sur invitation, création salon chiffré par défaut, envoi message + pièce jointe, vérification SAS, récupération après suppression IndexedDB |
+| **Tests unitaires Frontend** | Adaptateur Matrix, gestion d'erreurs, validation formulaires | `bun:test` | Calcul de chiffrement/déchiffrement fichier, détection mode `standalone` iOS, verrou multi-onglets |
+| **Tests E2E Multi-appareils** | Clients Matrix ↔ Synapse, puis navigateur ↔ IndexedDB | Bun + `matrix-js-sdk` ; Playwright temporaire pour le laboratoire | Alice/Bob, médias, SAS, récupération et révocation validés en laboratoire ; parcours React complet restant à automatiser |
 | **Tests de sécurité** | Exposition réseau, auth MSC3916, en-têtes CSP, logs | `grep`/audit automatisé, tests négatifs API, vérif TLS | Téléchargement média refusé sans token, `/_synapse/admin` inaccessible depuis l'extérieur, inscription publique refusée, aucun secret dans les logs |
 | **Tests mobiles réels (manuels)** | PWA installée sur Android (Chrome) et iOS (Safari) | Appareils physiques familiaux | Installation écran d'accueil, réception Web Push opaque app fermée, reprise après perte réseau, comportement verrouillage/reconnexion |
 | **Tests de restauration** | Sauvegardes Debian (PG + médias + clés Synapse) | Script `restore-check.sh` en environnement isolé | Restauration intégrale à blanc + reconnexion d'un client + déchiffrement historique via Recovery Key |
@@ -428,6 +434,6 @@ lienor/
 1. **Un seul serveur physique (SPOF)** : Un serveur Debian unique implique un point unique de défaillance. Acceptable pour un usage familial si des sauvegardes chiffrées hors site régulières et testées sont en place.
 2. **Pas de fédération Matrix** : Choix délibéré de sécurité et de simplicité. Les membres ne pourront pas communiquer avec des comptes Matrix externes (`@user:matrix.org`).
 3. **Perte définitive possible sans clé de récupération** : En E2EE strict, si un membre perd tous ses appareils vérifiés **et** sa clé de récupération (SSSS), son historique chiffré est irrécupérable — même par l'administrateur Debian. C'est une propriété fondamentale de sécurité, pas un bug.
-4. **Métadonnées visibles par le serveur** : Synapse (et donc l'administrateur Debian) connaît qui appartient à quel salon, qui envoie un événement, à quelle heure et de quelle taille approximative. Le chiffrement E2EE protège le **contenu** et les **pièces jointes**, pas le graphe social ni les horodatages.
+4. **Métadonnées visibles par le serveur** : Synapse (et donc l'administrateur Debian) connaît qui appartient à quel salon, qui envoie un événement, à quelle heure et de quelle taille approximative. Le chiffrement E2EE protège le **contenu** et les **pièces jointes**, pas le graphe social ni les horodatages. Les médias authentifiés exigent un jeton mais n’imposent pas l’appartenance au salon : un utilisateur authentifié connaissant le `mxc` peut télécharger le ciphertext, sans pouvoir le déchiffrer sans les métadonnées E2EE.
 5. **Notifications sans aperçu en V1** : Sacrifice ergonomique volontaire pour ne pas exposer de métadonnées ni de texte aux fournisseurs push (Apple/Google/Mozilla) et ne pas corrompre `IndexedDB` via le Service Worker.
 6. **Appels A/V reportés** : Évite d'introduire de la complexité réseau (TURN/SFU) et de décevoir sur les limites natives iOS PWA tant que la messagerie de base n'est pas éprouvée.

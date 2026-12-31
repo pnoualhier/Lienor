@@ -1,6 +1,6 @@
 # Lienor — Conception du Chiffrement de Bout en Bout (E2EE)
 
-> **Statut** : Implémenté — Prompt 3 (`matrix-js-sdk` 45.4.0 + Rust Crypto `vodozemac`)
+> **Statut** : implémenté et validé en laboratoire isolé (Synapse 1.140.0, SDK Rust Crypto et Chromium) pour les échanges Alice/Bob, les médias, la récupération et le SAS. La validation sur appareils physiques, le rendu React automatisé et le déploiement Debian de production restent à exécuter.
 > **Moteur cryptographique** : `matrix-js-sdk` (v45.x) + `@matrix-org/matrix-sdk-crypto-wasm` (`vodozemac`, Rust)
 > **Règle absolue** : Aucune cryptographie propriétaire. Aucun accès serveur aux clés privées de déchiffrement ni à la clé de récupération.
 
@@ -177,17 +177,44 @@ sequenceDiagram
 | `src/store/MatrixContext.tsx` | Synchronisation temps réel React des événements Matrix et de la vérification SAS |
 | `src/components/messaging/*` | Onboarding/récupération SSSS, modale SAS emojis, création de conversation, bulles/médias déchiffrés, composeur verrouillé si non chiffré, tiroir de gestion de groupe |
 | `src/pages/MessagingPage.tsx` | Espace de messagerie responsive mobile-first avec recherche locale dans les messages déchiffrés |
-| `deploy/scripts/verify-e2ee.py` | Script exécutable sur Debian testant 3 comptes réels et plusieurs appareils contre Synapse |
+| `deploy/scripts/verify-e2ee.py` | Contrôles serveur d’isolation partiels ; ne valide pas Rust Crypto, SAS, SSSS ou MSC3916 |
+| `deploy/scripts/verify-e2ee-integration.ts` | Scénario Bun reproductible avec vrais clients Rust Crypto : Alice/Bob, événements bruts, Eve et médias |
 
-### Protocole de validation (3 comptes + multi-appareils sur Debian)
-1. Créer 3 comptes Matrix de test (`test_alice`, `test_bob`, `test_eve`) sur l'instance Synapse privée.
-2. Exécuter `deploy/scripts/verify-e2ee.py` : confirme `m.megolm.v1.aes-sha2`, bloque le 3e compte non invité, vérifie la protection média MSC3916 et le blocage public de `/_synapse/admin/*`.
-3. Vérifications navigateur manuelles (sans aucune simulation) :
-   - Ouvrir **Alice (appareil 1)** et **Bob** en parallèle : créer un salon, vérifier que les messages et pièces jointes chiffrées se synchronisent et se déchiffrent.
-   - Vérifier en base PostgreSQL `synapse_db` (table `event_json`) qu'un message envoyé est bien stocké sous type `m.room.encrypted` (aucun texte en clair).
-   - Ouvrir **Alice (appareil 2 / autre navigateur)** : vérifier que l'ancien historique est illisible tant que l'appareil n'est pas vérifié (SAS emoji) ou restauré via la **Recovery Key**.
-   - Fermer et rouvrir le navigateur d'Alice : confirmer que les clés persistent dans `IndexedDB` et que l'historique reste lisible.
-   - Couper brièvement le réseau, envoyer un message, puis reconnecter : vérifier la file d'attente hors connexion et la resynchronisation automatique.
-   - Révoquer l'appareil 2 d'Alice depuis `/appareils` : confirmer qu'il ne peut plus synchroniser ni déchiffrer les nouveaux messages.
-   - Confirmer dans `lienor_app` qu'aucune clé privée Matrix ni `Recovery Key` n'est jamais transmise au backend FastAPI.
+### Résultats réellement exécutés — laboratoire isolé
+
+Les tests suivants ont été exécutés contre Synapse `1.140.0` et PostgreSQL `17`, avec des comptes et volumes propres au laboratoire :
+
+- **Alice/Bob/Eve avec deux clients Rust Crypto** : salon privé chiffré, messages dans les deux sens, déchiffrement effectif, événements bruts `m.room.encrypted` sans clair, refus de join/lecture pour Eve.
+- **Médias** : image, document et audio chiffrés avec `EncryptedFile v2`, téléchargement authentifié, déchiffrement octet par octet et refus d’un ciphertext altéré. Le test d’injection d’un média en clair dans un salon chiffré est désormais bloqué par le correctif fail-closed.
+- **Multi-appareils et récupération** : nouveau appareil sans Recovery Key incapable de déchiffrer l’historique, mauvaise Recovery Key refusée, bonne Recovery Key restaurant `1/1` session, ancien message redevenu lisible. La révocation du deuxième appareil invalide son jeton (`401`) mais n’efface pas le clair déjà déchiffré en mémoire.
+- **SAS** : auto-vérification entre deux appareils et vérification croisée entre deux comptes distincts ; emojis/nombres identiques, état `Done`, puis confiance Cross-Signing vérifiée après propagation.
+- **Chromium avec IndexedDB** : restauration de session après rechargement, persistance des clés, absence du jeton Matrix dans `localStorage`, sauvegarde/restauration via `matrixManager.ts` et révocation. Ce sont des contextes Chromium isolés, pas des téléphones physiques.
+
+### Commandes reproductibles
+
+Préparer trois comptes de test sur une instance Synapse isolée, puis :
+
+```bash
+# Contrôles serveur uniquement — résultat volontairement partiel
+MATRIX_URL=http://127.0.0.1:18008 \
+TEST_USER_A=alice TEST_PASS_A=... TEST_USER_B=bob TEST_PASS_B=... \
+TEST_USER_C=eve TEST_PASS_C=... \
+python3 deploy/scripts/verify-e2ee.py
+
+# Vrai scénario client avec matrix-js-sdk et Rust Crypto
+MATRIX_URL=http://127.0.0.1:18008 \
+TEST_USER_A=alice TEST_PASS_A=... TEST_USER_B=bob TEST_PASS_B=... \
+TEST_USER_C=eve TEST_PASS_C=... \
+bun deploy/scripts/verify-e2ee-integration.ts
+```
+
+Le second script ne valide pas SAS/SSSS, la restauration, les appareils physiques ou le rendu React. `ALLOW_PLAINTEXT_INJECTION=1` est réservé au laboratoire et ne doit jamais être utilisé sur un serveur de production.
+
+### Limites et validations restant à exécuter
+
+- Le endpoint MSC3916 exige un jeton, mais Synapse ne contrôle pas l’appartenance au salon : un utilisateur authentifié connaissant le `mxc` peut télécharger le ciphertext. Le clair nécessite les métadonnées `EncryptedFile` dans l’événement chiffré ; ne pas revendiquer une ACL média par salon.
+- Le téléversement des clés de sauvegarde est asynchrone (délai aléatoire SDK jusqu’à 10 secondes). « Backup actif » ne signifie pas instantanément que toutes les clés sont déjà téléversées ; attendre la fin du téléversement avant une restauration ou une déconnexion.
+- Tester sur deux appareils physiques Android/iOS : SAS, perte/révocation, changement de mot de passe, reconnexion réseau, messages vocaux et médias interrompues.
+- Exécuter le parcours React de la modale SAS et les tests E2E Playwright du dépôt ; les tests Chromium du laboratoire valident les fonctions et IndexedDB, pas chaque composant React.
+- Valider le déploiement Debian réel, TLS/Caddy, les migrations et les sauvegardes/restaurations PostgreSQL. Aucun de ces tests de production n’est déclaré ici.
 

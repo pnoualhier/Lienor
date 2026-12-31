@@ -359,6 +359,19 @@ async def vote_poll(
     poll = (await db.execute(select(FamilyPoll).where(FamilyPoll.id == poll_id))).scalar_one_or_none()
     if poll is None or poll.is_closed:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Sondage introuvable ou clôturé.")
+    option = (
+        await db.execute(
+            select(PollOption).where(
+                PollOption.id == option_id,
+                PollOption.poll_id == poll_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if option is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cette option n’appartient pas à ce sondage.",
+        )
     if not poll.multiple_choice:
         prev = (
             await db.execute(
@@ -372,7 +385,9 @@ async def vote_poll(
     existing = (
         await db.execute(
             select(PollVote).where(
-                PollVote.option_id == option_id, PollVote.member_id == context.member.id
+                PollVote.poll_id == poll_id,
+                PollVote.option_id == option_id,
+                PollVote.member_id == context.member.id,
             )
         )
     ).scalar_one_or_none()

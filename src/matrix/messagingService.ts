@@ -326,7 +326,10 @@ function shieldReasonLabel(reason: EventShieldReason | null): string | null {
   }
 }
 
-function extractMediaMeta(content: Record<string, unknown>): MediaAttachmentMeta | null {
+function extractMediaMeta(
+  content: Record<string, unknown>,
+  roomEncrypted: boolean,
+): MediaAttachmentMeta | null {
   const msgtype = String(content['msgtype'] ?? '');
   if (
     msgtype !== MsgType.Image &&
@@ -355,6 +358,7 @@ function extractMediaMeta(content: Record<string, unknown>): MediaAttachmentMeta
     mimetype,
     size: typeof info['size'] === 'number' ? info['size'] : null,
     encryptedFile,
+    roomEncrypted,
     mxcUrl: typeof content['url'] === 'string' ? content['url'] : null,
     thumbnailFile,
     thumbnailMxcUrl: typeof info['thumbnail_url'] === 'string' ? info['thumbnail_url'] : null,
@@ -366,7 +370,7 @@ function extractMediaMeta(content: Record<string, unknown>): MediaAttachmentMeta
 
 function getDeliveryStatus(ev: MatrixEvent, room: Room, myUserId: string): MessageDeliveryStatus {
   const status = ev.status;
-  if (status === EventStatus.NOT_SENT) return 'failed';
+  if (status === EventStatus.CANCELLED || status === EventStatus.NOT_SENT) return 'failed';
   if (status === EventStatus.SENDING || status === EventStatus.QUEUED || status === EventStatus.ENCRYPTING) {
     return 'sending';
   }
@@ -431,6 +435,8 @@ export function getRoomSummaries(client: MatrixClient): RoomSummary[] {
         lastPreview = 'Message supprimé';
       } else if (lastMsg.isDecryptionFailure()) {
         lastPreview = 'Impossible de déchiffrer ce message';
+      } else if (isEncrypted && !lastMsg.isEncrypted()) {
+        lastPreview = 'Message non chiffré bloqué dans une conversation E2EE';
       } else {
         const c = lastMsg.getContent();
         if (c['msgtype'] === MsgType.Image) lastPreview = 'Photo chiffrée';
@@ -499,6 +505,10 @@ export async function buildRoomTimelineMessages(
     if (ev.isRedacted()) {
       continue;
     }
+    // Do not use plaintext edits/reactions injected into an E2EE room as metadata.
+    if (roomEncrypted && !ev.isEncrypted()) {
+      continue;
+    }
     const content = ev.getContent();
     const rel = content['m.relates_to'] as Record<string, unknown> | undefined;
     if (ev.getType() === EventType.RoomMessage && rel?.['rel_type'] === RelationType.Replace) {
@@ -533,15 +543,16 @@ export async function buildRoomTimelineMessages(
     if (ev.getType() !== EventType.RoomMessage && ev.getType() !== EventType.RoomMessageEncrypted) {
       continue;
     }
-    const rawContent = ev.getContent();
+    const blockedUnencrypted = roomEncrypted && !ev.isEncrypted() && !ev.isRedacted();
+    const rawContent = blockedUnencrypted ? {} : ev.getContent();
     const rel = rawContent['m.relates_to'] as Record<string, unknown> | undefined;
     if (rel?.['rel_type'] === RelationType.Replace) {
       continue;
     }
 
     const eventId = ev.getId() ?? ev.getTxnId() ?? String(ev.getTs());
-    const editEv = latestEditByEvent.get(eventId);
-    const effectiveContent = (
+    const editEv = blockedUnencrypted ? undefined : latestEditByEvent.get(eventId);
+    const effectiveContent = blockedUnencrypted ? {} : (
       editEv?.getContent()['m.new_content'] as Record<string, unknown> | undefined
     ) ?? rawContent;
 
@@ -566,8 +577,10 @@ export async function buildRoomTimelineMessages(
         shieldStatus = 'unverified';
         shieldReason = shieldReasonLabel(encInfo.shieldReason) ?? 'Appareil non vérifié';
       } else {
-        shieldStatus = 'verified';
-        shieldReason = null;
+        // The SDK uses non-strict shield semantics: NONE can also mean an unverified sender.
+        // Never turn that into a false "verified" indicator.
+        shieldStatus = 'unverified';
+        shieldReason = 'Vérification cryptographique non garantie par le SDK';
       }
     } else if (roomEncrypted && !isEncrypted && !ev.isRedacted()) {
       shieldStatus = 'unencrypted';
@@ -592,7 +605,9 @@ export async function buildRoomTimelineMessages(
             ? 'Message supprimé'
             : target.isDecryptionFailure()
               ? 'Message non déchiffré'
-              : String(target.getContent()['body'] ?? ''),
+              : roomEncrypted && !target.isEncrypted()
+                ? 'Message non chiffré bloqué dans une conversation E2EE'
+                : String(target.getContent()['body'] ?? ''),
         };
       }
     }
@@ -625,7 +640,9 @@ export async function buildRoomTimelineMessages(
         ? 'Message supprimé'
         : isDecryptionError
           ? 'Message chiffré impossible à déchiffrer sur cet appareil.'
-          : String(effectiveContent['body'] ?? ''),
+          : blockedUnencrypted
+            ? 'Message non chiffré bloqué dans une conversation E2EE.'
+            : String(effectiveContent['body'] ?? ''),
       isEdited: Boolean(editEv),
       isRedacted: ev.isRedacted(),
       isPinned: pinnedSet.has(eventId),
@@ -638,7 +655,9 @@ export async function buildRoomTimelineMessages(
       readBy,
       reactions,
       replyTo,
-      media: ev.isRedacted() || isDecryptionError ? null : extractMediaMeta(effectiveContent),
+      media: ev.isRedacted() || isDecryptionError || blockedUnencrypted
+        ? null
+        : extractMediaMeta(effectiveContent, roomEncrypted),
     });
   }
 

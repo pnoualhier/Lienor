@@ -80,7 +80,12 @@ export function AppShell() {
 
   const handleLogout = async () => {
     if (matrixSession) {
-      await logoutMatrix(false);
+      try {
+        await logoutMatrix(false);
+      } catch {
+        // MatrixContext has already cleared the local client; continue the
+        // application logout instead of blocking the user in a failed tab.
+      }
     }
     await logout();
     navigate('/', { replace: true });

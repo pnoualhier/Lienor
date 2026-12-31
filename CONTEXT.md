@@ -33,9 +33,9 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 - **Stockage fichiers** : volumes dédiés `lienor_avatars` (`/data/avatars`) et `lienor_albums` (`/data/albums`).
 
 ### Infrastructure Matrix & déploiement
-- **Matrix Synapse** : serveur privé sans fédération, inscription publique fermée (`/_matrix/client/v3/register` → `403`), médias authentifiés MSC3916 (`enable_authenticated_media: true`), PostgreSQL 17 dédié (`synapse_db`, `UTF8` / `C.UTF-8`).
+- **Matrix Synapse** : serveur privé visé, base PostgreSQL 17 dédiée (`synapse_db`, `UTF8` / collations `C`) ; fédération, inscription publique et MSC3916 doivent être vérifiés sur instance réelle.
 - **Reverse Proxy** : Caddy 2 (`HTTPS 443/tcp`, `Permissions-Policy: microphone=(self)` pour les messages vocaux, blocage `403` de `/_synapse/admin/*`).
-- **Réseaux Docker** : `lienor_edge`, `lienor_app`, `lienor_db_app` (isolé), `lienor_db_matrix` (isolé), `lienor_egress` (sortie HTTPS du backend uniquement pour Web Push VAPID).
+- **Réseaux Docker** : `lienor_edge`, `lienor_app`, `lienor_db_app` (isolé), `lienor_db_matrix` (isolé), `lienor_egress` (bridge Docker classique, sans allowlist HTTPS).
 
 ---
 
@@ -60,7 +60,7 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
    - `src/sw.ts` n’importe jamais `@matrix-org/matrix-sdk-crypto-wasm` et maintient `/api/*`, `/_matrix/*`, `/_synapse/*`, `/health` strictement en `NetworkOnly`.
 5. **Pièces jointes & messages vocaux** :
    - Chiffrement client `AES-256-CTR` + empreinte `SHA-256` conforme à la spécification Matrix `EncryptedFile` v2 (`src/matrix/encryptedMedia.ts`).
-   - Téléchargement authentifié via `mxcUrlToHttp(..., useAuthentication: true)` (MSC3916).
+   - Téléchargement Matrix authentifié via `mxcUrlToHttp(..., useAuthentication: true)` ; la configuration MSC3916 du serveur reste à vérifier.
 
 ---
 
@@ -72,28 +72,24 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 
 ---
 
-## 5. État actuel (après Consolidation V1 — Parties 1/2 et 2/2)
+## 5. État actuel (pré-validation V1 — parties 1/2 et 2/2)
 
-- **Modules livrés** : Socle technique, Authentification/Invitations/MFA/RBAC, Messagerie E2EE, PWA/hors ligne/Web Push/Vocaux, Registre de modules + `family_space`, `albums` (`AES-256-GCM`), `calendar`, `organization`.
-- **Tests exécutés et verts en environnement local** :
-  - `bun test` : 9/9 tests réussis (28 assertions) — `EncryptedFile` v2 + heures calmes notifications.
-  - `tsc --noEmit` (`lint_applet`) et build production Vite + PWA + WASM (`compile_applet`).
-  - `python3 -m compileall` sur `backend/app`, `backend/alembic`, `backend/tests`, `deploy/scripts/verify-e2ee.py`.
-  - Validation syntaxique shell (`init-env.sh`, `verify-stack.sh`, `docker-entrypoint.sh`) et scan hygiène/branding (0 occurrence `familink`, `dangerouslySetInnerHTML`, `window.alert|confirm|open`).
-- **Ce qui reste à valider hors sandbox avant usage familial** :
-  - Exécution de `pytest -q` (`backend/requirements-dev.txt`) en CI GitHub Actions ou venv Debian (`pytest`/`fastapi`/`pyyaml` absents ici).
-  - Déploiement réel Docker Compose sur Debian 12/13 (PostgreSQL 17, Synapse, Caddy TLS, `verify-stack.sh`).
-  - Tests manuels multi-appareils physiques (desktop, Android Chrome, iOS Safari PWA installée : SAS, récupération base58, rotation Megolm, vocaux `MediaRecorder`, Web Push VAPID, sauvegarde/restauration de dumps).
+- **Modules présents** : socle technique, authentification/invitations/MFA/RBAC, messagerie Matrix, PWA/hors ligne, notifications directes, vocaux, registre de modules, `family_space`, `albums`, `calendar` et `organization`.
+- **Corrections locales** : CI workflow, permissions FastAPI, isolation des abonnements push, gardes RBAC, sessions frontend, purges IndexedDB et scripts de déploiement. Les modifications ne sont pas poussées sans autorisation.
+- **Corrections partie 2/2** : blocage des messages/médias en clair dans un salon E2EE, propagation des erreurs de purge à la déconnexion, garde-fou SSSS existant, template Synapse valide (`deny`, whitelist de fédération vide) et base Matrix en collations `C`.
+- **Tests unitaires/build exécutés sur l’état final** : `bun test` 14/14 (36 assertions), `pytest -q` 61/61, TypeScript, build PWA, Compose, template Synapse et `actionlint` réussis. Les tests E2EE de laboratoire sont détaillés dans `docs/encryption/E2EE_DESIGN.md`.
+- **CI distante** : les runs `53007115791`, `53005911090` et `53000516908` sont en `failure` ; les corrections locales ne sont pas commitées et poussées et aucun nouveau run n’a été lancé.
+- **Validé en laboratoire partie 2/2** : Synapse 1.140/PostgreSQL 17, Alice/Bob/Eve avec Rust Crypto, médias, SAS croisé, SSSS/Key Backup, restauration, révocation et Chromium/IndexedDB. **Non validé sur production/physique** : PostgreSQL applicatif/Caddy, migrations réelles, tests mobile, Web Push VAPID, sauvegardes Debian et parcours React automatisé. La limite MSC3916 (pas d’ACL par salon) reste documentée.
 
 ---
 
 ## 6. Limites connues et compromis assumés
 
-- **Cache hors ligne (`lienor-offline-cache`)** : stocke jusqu’à 150 messages déchiffrés en clair en IndexedDB pour permettre la lecture hors connexion ; purgé à la déconnexion explicite.
+- **Cache hors ligne (`lienor-offline-cache`)** : stocke jusqu’à 150 messages déchiffrés en clair en IndexedDB pour la lecture hors connexion ; la purge est tentée à la déconnexion et une suppression bloquée est signalée.
 - **Avatars de groupe Matrix (`m.room.avatar`)** : authentifiés MSC3916 mais non chiffrés E2EE (contrainte du protocole Matrix pour l’état de salon).
 - **Réactions mises en file hors ligne** : `flushOfflineQueue` appelle `toggleReaction(..., null)` sans connaître un éventuel identifiant de réaction existant sur le serveur (risque mineur de doublon à la reconnexion).
 - **Inscription & Synapse** : le provisioning `synapse.provision_user` précède `db.commit()` ; un échec DB rare après coup laisserait un compte Matrix orphelin.
-- **Taux de requêtes (`client_rate_key`)** : lit la première adresse de `X-Forwarded-For` (sûr uniquement tant que le port `8000` du backend reste interne).
+- **Taux de requêtes (`client_rate_key`)** : ignore `X-Forwarded-For` et utilise `X-Real-IP`, réécrit par Caddy sur le saut interne ; le backend n’est pas publié publiquement. À vérifier sur le déploiement réel.
 
 ---
 
@@ -106,7 +102,9 @@ bun run lint && bun test && bun run build
 
 # Backend (environnement de test dédié)
 cd backend && python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt && pytest -q
+pip install -r requirements-dev.txt
+DATABASE_URL='postgresql+psycopg://lienor:test@localhost:5432/lienor_test' \
+ENVIRONMENT='development' pytest -q
 
 # Debian / Docker Compose
 ./deploy/scripts/init-env.sh <domaine> <email>

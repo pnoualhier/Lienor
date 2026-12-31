@@ -478,18 +478,25 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
   );
 
   const logoutMatrix = useCallback(async (clearLocalKeys: boolean) => {
-    await logoutMatrixSession({ clearLocalKeys });
-    clientRef.current = null;
-    activeReqRef.current = null;
-    activeVerifierRef.current = null;
-    setClient(null);
-    setSession(null);
-    setRooms([]);
-    setDevices([]);
-    setKeyBackup(DEFAULT_BACKUP_STATE);
-    setActiveVerification(null);
-    setStatus('disconnected');
-    setError(null);
+    try {
+      await logoutMatrixSession({ clearLocalKeys });
+      setError(null);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'La déconnexion Matrix a échoué.');
+      throw error;
+    } finally {
+      // The local SDK client is stopped even when remote logout or a purge fails.
+      clientRef.current = null;
+      activeReqRef.current = null;
+      activeVerifierRef.current = null;
+      setClient(null);
+      setSession(null);
+      setRooms([]);
+      setDevices([]);
+      setKeyBackup(DEFAULT_BACKUP_STATE);
+      setActiveVerification(null);
+      setStatus('disconnected');
+    }
   }, []);
 
   const takeoverTab = useCallback(async () => {

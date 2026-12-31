@@ -110,8 +110,12 @@ export function DevicesPage() {
       return;
     }
     setConfirmLogoutWithoutBackup(false);
-    await logoutMatrix(true);
-    setFeedback({ type: 'ok', text: 'Session Matrix fermée et clés locales effacées.' });
+    try {
+      await logoutMatrix(true);
+      setFeedback({ type: 'ok', text: 'Session Matrix locale fermée et clés locales purgées.' });
+    } catch (error) {
+      setFeedback({ type: 'error', text: getUserFriendlyMessage(error) });
+    }
   };
 
   return (

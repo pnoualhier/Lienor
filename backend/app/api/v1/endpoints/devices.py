@@ -109,14 +109,16 @@ async def revoke_my_session(
         target.revoke_reason = "user_revoked"
 
     matrix_revoked = False
+    matrix_error: str | None = None
     if target.matrix_device_id and context.member.matrix_user_id:
         synapse = SynapseAdminClient()
         if synapse.is_configured:
             try:
                 await synapse.delete_device(context.member.matrix_user_id, target.matrix_device_id)
                 matrix_revoked = True
-            except SynapseProvisionError:
+            except SynapseProvisionError as exc:
                 matrix_revoked = False
+                matrix_error = exc.message
 
     await record_audit_event(
         db,
@@ -126,6 +128,11 @@ async def revoke_my_session(
         metadata={"matrix_device_revoked": matrix_revoked},
     )
     await db.commit()
+    if matrix_error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Session Lienor révoquée, mais appareil Matrix non révoqué : {matrix_error}",
+        )
     return MessageResponse(message="Session révoquée.")
 
 

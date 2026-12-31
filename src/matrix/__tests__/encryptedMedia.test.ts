@@ -3,6 +3,7 @@ import type { EncryptedFile } from 'matrix-js-sdk/lib/@types/media';
 import {
   classifyAttachmentKind,
   decryptBlobFromMatrix,
+  downloadMatrixMedia,
   encryptBlobForMatrix,
   formatFileSize,
 } from '../encryptedMedia.ts';
@@ -85,6 +86,43 @@ describe('Matrix EncryptedFile v2 (WebCrypto AES-256-CTR + SHA-256)', () => {
     await expect(
       decryptBlobFromMatrix(ciphertext, badVersion, 'application/octet-stream'),
     ).rejects.toThrow('non pris en charge');
+  });
+
+  test('keeps the plaintext fallback only for an explicitly unencrypted room', async () => {
+    const client = {
+      mxcUrlToHttp: () => 'https://media.example.test/plaintext',
+      getAccessToken: () => null,
+    } as never;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('plaintext', { status: 200 })) as typeof fetch;
+    try {
+      const blob = await downloadMatrixMedia(client, {
+        encryptedFile: null,
+        mxcUrl: 'mxc://localhost/plaintext',
+        mimetype: 'text/plain',
+        roomEncrypted: false,
+      });
+      expect(await blob.text()).toBe('plaintext');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('refuses plaintext media in an encrypted room before network access', async () => {
+    const client = {
+      mxcUrlToHttp: () => {
+        throw new Error('Network resolution must not be reached');
+      },
+    } as never;
+
+    await expect(
+      downloadMatrixMedia(client, {
+        encryptedFile: null,
+        mxcUrl: 'mxc://localhost/plaintext',
+        mimetype: 'text/plain',
+        roomEncrypted: true,
+      }),
+    ).rejects.toThrow('Média non chiffré refusé');
   });
 });
 

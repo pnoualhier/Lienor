@@ -1,70 +1,46 @@
-# Lienor — Feuille de Route, Synthèse Technique et Points de Validation
+# Lienor — Feuille de route et état de validation
 
-> **Statut** : Phase 0 terminée (Conception) — **Développement non démarré, en attente de validation humaine**
-
----
-
-## 1. Feuille de route progressive
-
-Le développement suivra une approche strictement incrémentale afin de valider les risques techniques majeurs le plus tôt possible et d'éviter l'effet tunnel.
-
-| Phase | Objectif | Livrables clés | Critère de validation (Go / No-Go) |
-| :--- | :--- | :--- | :--- |
-| **Phase 0** *(actuelle)* | Architecture et conception | 7 documents d'architecture, sécurité, E2EE, données, déploiement, décisions | Validation humaine de tous les points de la section 3 |
-| **Phase 1 — Socle & Spike E2EE** | Valider la pile technique sur environnement local/staging | Docker Compose dev (PG17 + Synapse fermé + FastAPI squelette + Caddy local TLS), *spike* Vite + `matrix-js-sdk` v45 + `initRustCrypto()` WASM + verrou `navigator.locks` | Build Vite WASM propre ; 2 navigateurs échangent un message chiffré persistant après rechargement ; zéro corruption multi-onglets |
-| **Phase 2 — Identités, Invitations & Sécurité** | Fermer le cercle familial et sécuriser les comptes | FastAPI complet (invitations hachées, admin Synapse interne, RBAC, audit, logging masqué), migrations Alembic, écrans PWA Auth + Invitation + Bootstrap `owner` CLI | Inscription publique refusée ; invitation unique consommée atomiquement ; aucun secret/token dans les logs ; `/_synapse/admin` inaccessible depuis l'extérieur |
-| **Phase 3 — Messagerie E2EE, Médias & Onboarding Clés** | Cœur fonctionnel familial quotidien | Salons privés chiffrés dès la création, timeline/messages/réactions/éditions, pièces jointes & vignettes chiffrées (MSC3916), onboarding SSSS + Recovery Key + vérification SAS emoji, écran Mes appareils | Tests Playwright E2E Alice↔Bob réussis ; médias illisibles sans token et chiffrés sur disque ; récupération complète d'historique après suppression IndexedDB via Recovery Key |
-| **Phase 4 — PWA Mobile, Web Push & Durcissement Debian** | Expérience installable réelle + mise en production | Manifest PWA, Service Worker (cache shell uniquement), guide installation iOS, Sygnal + Web Push opaque VAPID, scripts `backup.sh` / `restore-check.sh`, déploiement Debian durci | Tests sur vrais téléphones Android (Chrome) et iOS (Safari écran d'accueil) : push reçu app fermée, reprise réseau, test de restauration à blanc réussi |
-| **Phase 5 — Évolutions optionnelles (hors V1)** | Améliorations décidées après usage familial réel | Évaluation **MatrixRTC / LiveKit** (appels audio/vidéo), évaluation **MSC4186** (Simplified Sliding Sync), évaluation stockage externe S3 si forte volumétrie médias | Décision humaine basée sur le retour d'expérience de la famille |
+> **Statut après les parties 1/2 et 2/2** : la conception et une grande partie du code V1 existent.
+> Les phases 1 à 4 sont **partiellement implémentées** ; les échanges Matrix/E2EE ont été validés en laboratoire SDK/Chromium, mais pas sur appareils physiques ni sur le déploiement Debian de production.
+> Les fonctionnalités V1.5 ne sont pas commencées.
 
 ---
 
-## 2. Synthèse des décisions techniques
+## 1. Feuille de route progressive et état constaté
 
-1. **Application familiale fermée** : Matrix Synapse auto-hébergé avec fédération désactivée, inscription publique fermée et accès invités désactivé.
-2. **Séparation propre Synapse / FastAPI** :
-   - **Synapse** = source de vérité unique des mots de passe, sessions, appareils, salons, messages E2EE, blobs SSSS et médias (MSC3916).
-   - **FastAPI** = métier familial strict (invitations hachées SHA-256, rôles `owner`/`admin`/`member`, journal d'audit, config publique). Aucun mot de passe ni clé privée ne transite durablement ni n'est stocké dans FastAPI.
-3. **Double isolation PostgreSQL 17** : une instance unique hébergeant deux bases (`synapse_db` en `C.UTF-8` et `lienor_app`) et deux rôles cloisonnés.
-4. **E2EE standardisé exclusivement** : `matrix-js-sdk` (v45.x) + `@matrix-org/matrix-sdk-crypto-wasm` (`vodozemac` Rust). Zéro cryptographie propriétaire, zéro `libolm` legacy.
-5. **Chiffrement obligatoire dès la création** : `m.room.encryption` (`m.megolm.v1.aes-sha2`) injecté dans `initial_state` côté frontend **et** `encryption_enabled_by_default_for_room_type: all` côté Synapse.
-6. **Protection IndexedDB** : verrou exclusif mono-onglet (`navigator.locks` + repli `BroadcastChannel`) pour éviter la corruption multi-onglets, et interdiction d'ouvrir le store crypto depuis le Service Worker.
-7. **Récupération et vérification obligatoires** : onboarding guidé créant le **Cross-Signing** + **SSSS Key Backup** + **Recovery Key** dès la première connexion (critique face à l'éviction iOS Safari) ; vérification SAS par 7 emojis.
-8. **Pièces jointes chiffrées** : chiffrement client `AES-256-CTR` + `SHA-256` et vignettes générées localement ; stockage dans `media_store` Synapse avec `enable_authenticated_media: true` (MSC3916).
-9. **Web Push opaque V1** : Sygnal (`type: webpush`, VAPID RFC 8292) avec charge utile générique (`event_id_only`) afin de ne rien exposer à Apple/Google/Mozilla et de préserver l'intégrité d'IndexedDB.
-10. **Synchronisation V1 classique** : `/_matrix/client/v3/sync` avec *lazy loading* (migration MSC4186 différée).
-11. **Appels audio/vidéo hors V1** : reportés en Phase 5 en raison des limites natives des PWA iOS/Android et de la complexité réseau (LiveKit/MatrixRTC + TURN/UDP).
-12. **Déploiement Debian durci** : Docker Compose, tags d'images figés, réseau DB interne isolé, Caddy 2 (HTTPS unique sur `443/tcp`, `/_synapse/admin/*` bloqué), sauvegardes chiffrées 3-2-1 testées.
+| Phase | État réel | Validation encore nécessaire |
+| :---- | :------- | :-------------------------- |
+| **Phase 0 — Architecture et conception** | **Terminée comme conception**, avec des documents parfois obsolètes en cours d’harmonisation | Revue humaine des choix de confidentialité, de domaine et de sauvegarde |
+| **Phase 1 — Socle technique** | **Partiellement implémenté** : Docker Compose, FastAPI, Vite, Matrix SDK et Rust Crypto sont présents | PostgreSQL applicatif/Caddy et déploiement réels ; Synapse/Chromium de laboratoire déjà validés |
+| **Phase 2 — Identités, invitations et sécurité** | **Partiellement implémenté** : comptes, sessions, invitations, RBAC, audit et migrations existent | Migrations sur base réelle, consommation atomique des invitations, isolation et provisionnement Matrix |
+| **Phase 3 — Messagerie, médias et onboarding clés** | **Partiellement implémenté** : messagerie, pièces jointes, vocaux, SAS/SSSS et récupération sont codés | Parcours React/Playwright, appareils physiques et limite MSC3916 ; SDK/Chromium validés en laboratoire |
+| **Phase 4 — PWA, notifications et Debian** | **Partiellement implémenté** : PWA, repli local opaque, test Web Push direct et scripts de déploiement existent | Push VAPID navigateur/mobile, Sygnal/événementiel, sauvegardes automatisées, TLS et restauration réelles |
+| **Phase 5 — Évolutions optionnelles** | **Prévue pour une version ultérieure** | Décision humaine après usage familial réel ; hors périmètre V1.5 de cette mission |
 
----
+## 2. Décisions techniques et limites d’implémentation
 
-## 3. Points nécessitant une validation humaine avant Phase 1
+1. **Application familiale fermée** : le template Synapse a été validé avec le binaire 1.140 ; la whitelist de fédération vide bloque les domaines distants et seul le listener client est exposé. La configuration du serveur Debian reste à contrôler après déploiement.
+2. **Séparation Synapse / FastAPI** : Synapse porte les identités Matrix, salons et messages E2EE. FastAPI gère ses propres comptes, sessions et rôles ; il stocke des hash Argon2id et peut transmettre un mot de passe à Synapse lors de l’inscription ou d’une réinitialisation.
+3. **Double isolation PostgreSQL** : Docker Compose définit **deux conteneurs et deux volumes** (`postgres-app`/`lienor_app` et `postgres-matrix`/`synapse_db`), pas une instance unique.
+4. **E2EE standardisée** : `matrix-js-sdk` et Rust Crypto/WASM sont utilisés côté client. Les échanges, la restauration et le SAS ont été validés en laboratoire SDK/Chromium ; les appareils physiques restent à tester.
+5. **Chiffrement dès la création** : l’état `m.room.encryption` est injecté par le client et les salons chiffrés ont été validés sur Synapse réel de laboratoire.
+6. **Protection IndexedDB** : les verrous et la séparation des bases sont implémentés ; la purge doit échouer explicitement si une suppression est bloquée, et non annoncer un faux succès.
+7. **Récupération et vérification** : SAS, SSSS, Recovery Key, restauration et révocation ont été validés en laboratoire SDK/Chromium ; le parcours sur deux appareils physiques reste obligatoire.
+8. **Pièces jointes** : le chiffrement client `AES-256-CTR` + `SHA-256` est testé unitairement et sur Synapse réel de laboratoire. MSC3916 exige un jeton mais ne fournit pas d’ACL par salon ; cette limite est documentée.
+9. **Notifications** : le test Web Push direct et le repli local opaque sont implémentés. **Sygnal et l’envoi événementiel Matrix ne sont pas déployés.** Les heures silencieuses locales ne constituent pas une garantie serveur sans fuseau horaire par appareil.
+10. **Synchronisation** : l’API classique `/_matrix/client/v3/sync` est utilisée ; MSC4186 reste différé.
+11. **Appels audio/vidéo** : hors V1, à réexaminer en phase 5.
+12. **Déploiement Debian** : Docker Compose et Caddy sont présents, mais les tags d’images ne sont pas tous figés. Les sauvegardes chiffrées 3-2-1 et les scripts `backup.sh`/`restore-check.sh` ne sont pas implémentés/testés.
 
-Merci de confirmer ou d'ajuster les décisions suivantes avant le lancement de l'implémentation :
+## 3. Points restant à valider avant production ou V1.5
 
-1. **Nom de domaine définitif et stratégie d'URL**
-   - Souhaitez-vous un **domaine unique** (recommandé : `https://lienor.votredomaine.tld` avec `/api/*` et `/_matrix/*`) ou des sous-domaines séparés ?
-   - *Rappel critique* : `IndexedDB` est lié à l'origine exacte — le domaine final doit être figé avant l'ouverture à la famille.
-2. **Désactivation totale de la fédération Matrix**
-   - Confirmez-vous que Lienor doit rester 100 % fermé (aucun contact avec des comptes Matrix externes comme `@user:matrix.org`) ?
-3. **Politique de notifications push opaques en V1**
-   - Acceptez-vous que les notifications sur l'écran verrouillé affichent uniquement *« Nouveau message dans Lienor »* (sans nom d'expéditeur ni aperçu du texte) en V1, pour garantir la confidentialité face à Apple/Google/Mozilla et éviter les conflits IndexedDB ?
-4. **Politique d'historique pour les nouveaux membres d'un salon**
-   - Préférez-vous par défaut `history_visibility: "invited"` (un nouvel invité ne voit que les messages à partir de son invitation — plus sûr) ou `"shared"` (il peut recevoir les clés des anciens messages si l'émetteur les partage) ?
-5. **Appareils non vérifiés dans un salon familial**
-   - Validez-vous le défaut recommandé : chiffrer pour les nouveaux appareils non vérifiés avec un **bandeau d'alerte clair** invitant à vérifier (évite de bloquer les membres peu technophiles), plutôt qu'un blocage strict des messages ?
-6. **Reverse Proxy Debian**
-   - Préférez-vous **Caddy 2** (recommandé, Let's Encrypt automatique minimal) ou **Nginx** (si déjà installé/maîtrisé sur votre serveur Debian) ?
-7. **Limites de stockage et sauvegardes**
-   - Quelle taille maximale par pièce jointe souhaitez-vous (`50 Mo` recommandé en V1) ?
-   - Où seront stockées les sauvegardes chiffrées hors site (disque/NAS distant, stockage objet S3 tiers chiffré, second serveur) ?
-8. **Report des appels audio/vidéo hors V1**
-   - Confirmez-vous le report des appels audio/vidéo (MatrixRTC/LiveKit) après la stabilisation de la messagerie V1 ?
-9. **Périmètre exact des fonctionnalités V1**
-   - Quelles fonctionnalités de messagerie sont strictement indispensables pour la V1 (ex. messages texte, salons directs et groupes, photos/vidéos/documents, réactions, réponses, édition/suppression) ?
-10. **Environnement serveur Debian**
-    - Disposez-vous déjà du serveur Debian (version exacte Debian 12 ou 13, CPU/RAM/espace disque) pour dimensionner `docker-compose.yml` et `postgres` dès la Phase 1 ?
+1. Exécuter les migrations sur une copie de base réelle et vérifier la migration `0002` sans verrouiller les comptes existants.
+2. Contrôler sur le Synapse Debian de production la fédération, l’inscription publique et MSC3916 ; refaire les parcours physiques SAS/SSSS/récupération sur deux appareils.
+3. Tester Web Push avec de vraies clés VAPID sur Chrome/Android et Safari/iOS installé en PWA ; ne pas utiliser de clés fictives.
+4. Tester les messages vocaux et la coupure effective du microphone sur mobile.
+5. Définir et tester une procédure de sauvegarde chiffrée hors site ainsi qu’une restauration à blanc.
+6. Confirmer le domaine final, la politique de visibilité des invités et les heures silencieuses avec fuseau horaire par appareil.
+7. Résoudre les anomalies importantes restantes recensées dans le rapport de pré-validation avant de déclarer la V1 stable.
 
----
-
-> **Prochaine étape** : Aucun code fonctionnel ne sera écrit et aucune dépendance ne sera installée tant que ces choix d'architecture n'auront pas été validés.
+> **État** : la partie 2/2 de pré-validation est terminée en laboratoire. Les validations listées ci-dessus restent nécessaires avant production.
+> Aucune nouvelle fonctionnalité V1.5 ne doit être déduite de cette feuille de route.
