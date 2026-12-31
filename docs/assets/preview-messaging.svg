@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680">
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#1C2420" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="680" fill="#ECEEE9"/>
+  <!-- App Window -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="34" width="1120" height="612" rx="18" fill="#F7F7F5" stroke="#D8DDD6" stroke-width="1.5"/>
+  </g>
+  <!-- Top Bar -->
+  <rect x="40" y="34" width="1120" height="64" rx="18" fill="#FFFFFF"/>
+  <rect x="40" y="80" width="1120" height="18" fill="#FFFFFF"/>
+  <line x1="40" y1="98" x2="1160" y2="98" stroke="#E2E5E0" stroke-width="1.5"/>
+  <!-- Mini Logo -->
+  <rect x="68" y="48" width="34" height="34" rx="9" fill="#1E4C42"/>
+  <path d="M76 64L85 57L94 64" fill="none" stroke="#F7F7F5" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="82" cy="69" r="4.5" fill="none" stroke="#F7F7F5" stroke-width="2"/>
+  <circle cx="88" cy="69" r="4.5" fill="none" stroke="#D8B978" stroke-width="2"/>
+  <text x="112" y="72" font-family="Georgia, serif" font-size="22" font-weight="600" fill="#1C2420">Lienor</text>
+  <!-- Nav Links -->
+  <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="500" fill="#5A645F">
+    <text x="410" y="71">Accueil</text>
+    <text x="490" y="71" fill="#1E4C42" font-weight="600">Messages</text>
+    <line x1="490" y1="80" x2="554" y2="80" stroke="#1E4C42" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="588" y="71">Famille</text>
+    <text x="668" y="71">Albums</text>
+    <text x="748" y="71">Agenda</text>
+    <text x="828" y="71">Admin</text>
+  </g>
+  <!-- E2EE Status Chip -->
+  <rect x="976" y="51" width="160" height="30" rx="15" fill="#EFF6F4" stroke="#C6DDD7"/>
+  <text x="1056" y="71" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1E4C42">Clés sauvegardées</text>
+
+  <!-- Sidebar -->
+  <rect x="40" y="98" width="318" height="548" fill="#FFFFFF"/>
+  <line x1="358" y1="98" x2="358" y2="646" stroke="#E2E5E0" stroke-width="1.5"/>
+  <text x="64" y="136" font-family="Georgia, serif" font-size="20" font-weight="500" fill="#1C2420">Conversations</text>
+  <rect x="292" y="114" width="44" height="30" rx="8" fill="#1E4C42"/>
+  <text x="314" y="135" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" fill="#F7F7F5">+</text>
+  <!-- Search Box -->
+  <rect x="64" y="156" width="272" height="38" rx="9" fill="#F7F7F5" stroke="#E2E5E0"/>
+  <text x="82" y="180" font-family="system-ui, sans-serif" font-size="13" fill="#86908B">Rechercher une conversation…</text>
+
+  <!-- Active Room -->
+  <rect x="52" y="210" width="294" height="72" rx="12" fill="#EFF6F4"/>
+  <circle cx="88" cy="246" r="21" fill="#1E4C42"/>
+  <text x="88" y="252" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#F7F7F5">FM</text>
+  <text x="122" y="238" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#1C2420">Famille Martin</text>
+  <text x="304" y="238" font-family="system-ui, sans-serif" font-size="11" fill="#5A645F">11:42</text>
+  <text x="122" y="260" font-family="system-ui, sans-serif" font-size="12" fill="#4F5954">J’apporte la tarte aux pommes !</text>
+  <rect x="308" y="248" width="22" height="19" rx="9" fill="#1E4C42"/>
+  <text x="319" y="261" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="#FFFFFF">2</text>
+
+  <!-- Other Rooms -->
+  <g font-family="system-ui, sans-serif">
+    <circle cx="88" cy="322" r="21" fill="#D8B978"/>
+    <text x="88" y="328" text-anchor="middle" font-size="14" font-weight="600" fill="#1C2420">CL</text>
+    <text x="122" y="314" font-size="14" font-weight="600" fill="#1C2420">Claire</text>
+    <text x="304" y="314" font-size="11" fill="#86908B">Hier</text>
+    <text x="122" y="336" font-size="12" fill="#5A645F">Message vocal chiffré (0:34)</text>
+
+    <circle cx="88" cy="398" r="21" fill="#5CA495"/>
+    <text x="88" y="404" text-anchor="middle" font-size="14" font-weight="600" fill="#FFFFFF">DP</text>
+    <text x="122" y="390" font-size="14" font-weight="600" fill="#1C2420">Dimanche chez Papi</text>
+    <text x="298" y="390" font-size="11" fill="#86908B">Mar.</text>
+    <text x="122" y="412" font-size="12" fill="#5A645F">Photo du jardin ajoutée</text>
+
+    <circle cx="88" cy="474" r="21" fill="#3B5B53"/>
+    <text x="88" y="480" text-anchor="middle" font-size="14" font-weight="600" fill="#F7F7F5">PM</text>
+    <text x="122" y="466" font-size="14" font-weight="600" fill="#1C2420">Papa</text>
+    <text x="298" y="466" font-size="11" fill="#86908B">Lun.</text>
+    <text x="122" y="488" font-size="12" fill="#5A645F">Bien arrivé, merci !</text>
+  </g>
+
+  <!-- Privacy Notice Bottom Left -->
+  <rect x="64" y="556" width="272" height="66" rx="10" fill="#F7F7F5" stroke="#E2E5E0"/>
+  <text x="80" y="582" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1E4C42">Chiffrement E2EE actif</text>
+  <text x="80" y="602" font-family="system-ui, sans-serif" font-size="11" fill="#5A645F">Matrix Rust Crypto · IndexedDB local</text>
+
+  <!-- Chat Pane Header -->
+  <rect x="358" y="98" width="802" height="66" fill="#FFFFFF"/>
+  <line x1="358" y1="164" x2="1160" y2="164" stroke="#E2E5E0" stroke-width="1.5"/>
+  <text x="386" y="128" font-family="Georgia, serif" font-size="19" font-weight="500" fill="#1C2420">Famille Martin</text>
+  <text x="386" y="149" font-family="system-ui, sans-serif" font-size="12" fill="#1E4C42">Chiffrée E2EE · 5 membres · Appareils vérifiés</text>
+  <rect x="1032" y="116" width="104" height="32" rx="8" fill="#F7F7F5" stroke="#D8DDD6"/>
+  <text x="1084" y="137" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#4F5954">Paramètres</text>
+
+  <!-- Messages Timeline -->
+  <!-- Incoming 1 -->
+  <rect x="386" y="192" width="380" height="72" rx="16" fill="#FFFFFF" stroke="#E2E5E0"/>
+  <text x="406" y="214" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1E4C42">Claire</text>
+  <text x="406" y="236" font-family="system-ui, sans-serif" font-size="14" fill="#1C2420">On se retrouve dimanche à 12h30 chez Papi ?</text>
+  <text x="720" y="254" font-family="system-ui, sans-serif" font-size="11" fill="#86908B">11:34</text>
+
+  <!-- Outgoing 1 -->
+  <rect x="692" y="280" width="440" height="62" rx="16" fill="#1E4C42"/>
+  <text x="714" y="308" font-family="system-ui, sans-serif" font-size="14" fill="#F7F7F5">Parfait ! J’apporte la tarte aux pommes maison.</text>
+  <text x="1062" y="328" font-family="system-ui, sans-serif" font-size="11" fill="#CBE1DB">11:38  ✓✓</text>
+  <!-- Reaction Pill -->
+  <rect x="1034" y="347" width="46" height="24" rx="12" fill="#EFF6F4" stroke="#1E4C42"/>
+  <text x="1057" y="364" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1E4C42">♥ 3</text>
+
+  <!-- Incoming Voice Note -->
+  <rect x="386" y="364" width="320" height="78" rx="16" fill="#FFFFFF" stroke="#E2E5E0"/>
+  <text x="406" y="385" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1E4C42">Maman</text>
+  <circle cx="422" cy="414" r="15" fill="#1E4C42"/>
+  <polygon points="418,408 418,420 429,414" fill="#F7F7F5"/>
+  <g fill="#5CA495">
+    <rect x="448" y="407" width="4" height="14" rx="2"/>
+    <rect x="457" y="402" width="4" height="24" rx="2"/>
+    <rect x="466" y="408" width="4" height="12" rx="2"/>
+    <rect x="475" y="400" width="4" height="28" rx="2"/>
+    <rect x="484" y="406" width="4" height="16" rx="2"/>
+    <rect x="493" y="403" width="4" height="22" rx="2"/>
+    <rect x="502" y="409" width="4" height="10" rx="2"/>
+    <rect x="511" y="401" width="4" height="26" rx="2"/>
+    <rect x="520" y="406" width="4" height="16" rx="2"/>
+    <rect x="529" y="409" width="4" height="10" rx="2"/>
+    <rect x="538" y="404" width="4" height="20" rx="2"/>
+  </g>
+  <text x="562" y="418" font-family="monospace" font-size="12" fill="#4F5954">00:34</text>
+  <text x="614" y="418" font-family="system-ui, sans-serif" font-size="11" fill="#86908B">Audio chiffré</text>
+
+  <!-- Outgoing Encrypted Photo Card -->
+  <rect x="816" y="446" width="316" height="96" rx="16" fill="#1E4C42"/>
+  <rect x="830" y="460" width="84" height="68" rx="10" fill="#2D6A5C"/>
+  <circle cx="854" cy="482" r="9" fill="#D8B978"/>
+  <path d="M830 516L856 492L878 510L894 498L914 516V528H830Z" fill="#5CA495"/>
+  <text x="928" y="486" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#F7F7F5">tarte-pommes.jpg</text>
+  <text x="928" y="507" font-family="system-ui, sans-serif" font-size="11" fill="#CBE1DB">AES-256-CTR · 1.4 Mo</text>
+  <text x="1062" y="528" font-family="system-ui, sans-serif" font-size="11" fill="#CBE1DB">11:42  ✓✓</text>
+
+  <!-- Composer -->
+  <rect x="358" y="574" width="802" height="72" fill="#FFFFFF"/>
+  <line x1="358" y1="574" x2="1160" y2="574" stroke="#E2E5E0" stroke-width="1.5"/>
+  <rect x="384" y="590" width="42" height="40" rx="10" fill="#F7F7F5" stroke="#D8DDD6"/>
+  <text x="405" y="615" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" fill="#4F5954">📎</text>
+  <rect x="436" y="590" width="548" height="40" rx="10" fill="#F7F7F5" stroke="#D8DDD6"/>
+  <text x="454" y="615" font-family="system-ui, sans-serif" font-size="13" fill="#86908B">Écrire un message chiffré de bout en bout…</text>
+  <rect x="996" y="590" width="44" height="40" rx="10" fill="#F7F7F5" stroke="#D8DDD6"/>
+  <text x="1018" y="615" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" fill="#4F5954">🎤</text>
+  <rect x="1050" y="590" width="86" height="40" rx="10" fill="#1E4C42"/>
+  <text x="1093" y="615" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#F7F7F5">Envoyer</text>
+</svg>

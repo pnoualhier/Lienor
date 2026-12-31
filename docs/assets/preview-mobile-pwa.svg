@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620">
+  <rect width="1200" height="620" rx="20" fill="#F1F3EE"/>
+  <text x="600" y="48" text-anchor="middle" font-family="Georgia, serif" font-size="22" font-weight="600" fill="#1C2420">Expérience mobile PWA — Android, iOS &amp; mode standalone</text>
+
+  <!-- Phone 1: Messaging -->
+  <g transform="translate(96, 80)">
+    <rect width="290" height="500" rx="34" fill="#1C2420"/>
+    <rect x="10" y="10" width="270" height="480" rx="26" fill="#F7F7F5"/>
+    <rect x="96" y="18" width="98" height="18" rx="9" fill="#1C2420"/>
+    <!-- Header -->
+    <text x="28" y="68" font-family="Georgia, serif" font-size="17" font-weight="600" fill="#1C2420">Famille Martin</text>
+    <text x="28" y="86" font-family="system-ui, sans-serif" font-size="11" fill="#1E4C42">Chiffrée E2EE · 5 membres</text>
+    <line x1="10" y1="98" x2="280" y2="98" stroke="#E2E5E0"/>
+    <!-- Bubbles -->
+    <rect x="24" y="118" width="196" height="54" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <text x="36" y="138" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="#1E4C42">Papa</text>
+    <text x="36" y="156" font-family="system-ui, sans-serif" font-size="11.5" fill="#1C2420">Les billets sont réservés !</text>
+
+    <rect x="68" y="188" width="198" height="52" rx="14" fill="#1E4C42"/>
+    <text x="80" y="212" font-family="system-ui, sans-serif" font-size="11.5" fill="#F7F7F5">Super, hâte d’y être ! ✓✓</text>
+    <text x="220" y="229" font-family="system-ui, sans-serif" font-size="9.5" fill="#CBE1DB">14:12</text>
+
+    <rect x="24" y="256" width="212" height="58" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <text x="36" y="276" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="#1E4C42">Claire</text>
+    <text x="36" y="296" font-family="system-ui, sans-serif" font-size="11.5" fill="#1C2420">J’envoie les photos ce soir.</text>
+
+    <rect x="24" y="346" width="242" height="34" rx="9" fill="#FFF8EB" stroke="#D4B483"/>
+    <text x="145" y="367" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#5C3D0E">Hors ligne : envoi auto au retour</text>
+
+    <!-- Composer -->
+    <rect x="22" y="396" width="246" height="36" rx="10" fill="#FFFFFF" stroke="#D8DDD6"/>
+    <text x="34" y="418" font-family="system-ui, sans-serif" font-size="11" fill="#86908B">Message chiffré…</text>
+    <!-- Bottom Bar -->
+    <line x1="10" y1="444" x2="280" y2="444" stroke="#E2E5E0"/>
+    <g font-family="system-ui, sans-serif" font-size="10" text-anchor="middle" fill="#5A645F">
+      <text x="54" y="470">Accueil</text>
+      <text x="116" y="470" fill="#1E4C42" font-weight="700">Messages</text>
+      <text x="178" y="470">Albums</text>
+      <text x="236" y="470">Profil</text>
+    </g>
+  </g>
+
+  <!-- Phone 2: SAS Verification -->
+  <g transform="translate(455, 80)">
+    <rect width="290" height="500" rx="34" fill="#1C2420"/>
+    <rect x="10" y="10" width="270" height="480" rx="26" fill="#FFFFFF"/>
+    <rect x="96" y="18" width="98" height="18" rx="9" fill="#1C2420"/>
+
+    <circle cx="145" cy="96" r="30" fill="#EFF6F4" stroke="#C6DDD7"/>
+    <path d="M145 78L161 85V99C161 108 153 115 145 118C137 115 129 108 129 99V85Z" fill="#1E4C42"/>
+    <path d="M138 98L143 103L153 93" fill="none" stroke="#F7F7F5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="145" y="156" text-anchor="middle" font-family="Georgia, serif" font-size="18" font-weight="600" fill="#1C2420">Vérification SAS</text>
+    <text x="145" y="178" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#5A645F">Comparez les 7 symboles affichés</text>
+    <text x="145" y="194" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#5A645F">sur vos deux appareils</text>
+
+    <rect x="26" y="218" width="238" height="92" rx="14" fill="#F7F7F5" stroke="#E2E5E0"/>
+    <text x="145" y="264" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24">🔑  🌲  ⭐  🚲</text>
+    <text x="145" y="294" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24">☕  🌙  🍀</text>
+
+    <rect x="26" y="338" width="238" height="44" rx="10" fill="#1E4C42"/>
+    <text x="145" y="365" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#F7F7F5">Ils correspondent</text>
+
+    <rect x="26" y="394" width="238" height="40" rx="10" fill="#FDF2F2" stroke="#E0B4B4"/>
+    <text x="145" y="419" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="#7E2324">Ils ne correspondent pas</text>
+
+    <text x="145" y="466" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#86908B">Cross-Signing · Matrix Rust Crypto</text>
+  </g>
+
+  <!-- Phone 3: Family Space & Albums -->
+  <g transform="translate(814, 80)">
+    <rect width="290" height="500" rx="34" fill="#1C2420"/>
+    <rect x="10" y="10" width="270" height="480" rx="26" fill="#F7F7F5"/>
+    <rect x="96" y="18" width="98" height="18" rx="9" fill="#1C2420"/>
+
+    <text x="28" y="70" font-family="Georgia, serif" font-size="18" font-weight="600" fill="#1C2420">Albums privés</text>
+    <text x="28" y="88" font-family="system-ui, sans-serif" font-size="10.5" fill="#1E4C42">Chiffrés côté client · AES-256-GCM</text>
+
+    <!-- Album Cards -->
+    <rect x="24" y="108" width="116" height="118" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <rect x="32" y="116" width="100" height="66" rx="9" fill="#2D6A5C"/>
+    <circle cx="56" cy="136" r="8" fill="#D8B978"/>
+    <path d="M32 168L62 142L90 164L110 148L132 168V182H32Z" fill="#5CA495"/>
+    <text x="34" y="200" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#1C2420">Été en Bretagne</text>
+    <text x="34" y="216" font-family="system-ui, sans-serif" font-size="10" fill="#5A645F">42 photos</text>
+
+    <rect x="150" y="108" width="116" height="118" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <rect x="158" y="116" width="100" height="66" rx="9" fill="#6F8C83"/>
+    <circle cx="232" cy="136" r="8" fill="#F7F7F5"/>
+    <path d="M158 168L188 144L214 166L238 150L258 168V182H158Z" fill="#1E4C42"/>
+    <text x="160" y="200" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#1C2420">Noël 2026</text>
+    <text x="160" y="216" font-family="system-ui, sans-serif" font-size="10" fill="#5A645F">28 photos</text>
+
+    <!-- Birthday Card -->
+    <text x="28" y="264" font-family="Georgia, serif" font-size="16" font-weight="600" fill="#1C2420">Prochains moments</text>
+    <rect x="24" y="280" width="242" height="64" rx="12" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <rect x="36" y="294" width="38" height="36" rx="8" fill="#EFF6F4"/>
+    <text x="55" y="317" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1E4C42">14</text>
+    <text x="86" y="308" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1C2420">Anniversaire de Claire</text>
+    <text x="86" y="326" font-family="system-ui, sans-serif" font-size="10.5" fill="#5A645F">Dimanche · Repas familial</text>
+
+    <rect x="24" y="356" width="242" height="64" rx="12" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <rect x="36" y="370" width="38" height="36" rx="8" fill="#FAF4E6"/>
+    <text x="55" y="393" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#7D5E1E">22</text>
+    <text x="86" y="384" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#1C2420">Vacances d’été</text>
+    <text x="86" y="402" font-family="system-ui, sans-serif" font-size="10.5" fill="#5A645F">Liste partagée prête</text>
+
+    <line x1="10" y1="444" x2="280" y2="444" stroke="#E2E5E0"/>
+    <g font-family="system-ui, sans-serif" font-size="10" text-anchor="middle" fill="#5A645F">
+      <text x="54" y="470">Accueil</text>
+      <text x="116" y="470">Messages</text>
+      <text x="178" y="470" fill="#1E4C42" font-weight="700">Albums</text>
+      <text x="236" y="470">Profil</text>
+    </g>
+  </g>
+</svg>

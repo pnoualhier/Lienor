@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620">
+  <defs>
+    <filter id="s" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#1C2420" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="620" fill="#ECEEE9"/>
+  <g filter="url(#s)">
+    <rect x="40" y="34" width="1120" height="552" rx="18" fill="#F7F7F5" stroke="#D8DDD6" stroke-width="1.5"/>
+  </g>
+  <!-- Top bar -->
+  <rect x="40" y="34" width="1120" height="62" rx="18" fill="#FFFFFF"/>
+  <rect x="40" y="78" width="1120" height="18" fill="#FFFFFF"/>
+  <line x1="40" y1="96" x2="1160" y2="96" stroke="#E2E5E0" stroke-width="1.5"/>
+  <rect x="68" y="48" width="32" height="32" rx="8" fill="#1E4C42"/>
+  <path d="M75 63L84 56L93 63" fill="none" stroke="#F7F7F5" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="81" cy="68" r="4" fill="none" stroke="#F7F7F5" stroke-width="1.8"/>
+  <circle cx="87" cy="68" r="4" fill="none" stroke="#D8B978" stroke-width="1.8"/>
+  <text x="110" y="71" font-family="Georgia, serif" font-size="21" font-weight="600" fill="#1C2420">Lienor</text>
+  <g font-family="system-ui, sans-serif" font-size="14" font-weight="500" fill="#5A645F">
+    <text x="410" y="70">Accueil</text>
+    <text x="490" y="70">Messages</text>
+    <text x="588" y="70">Famille</text>
+    <text x="668" y="70">Albums</text>
+    <text x="748" y="70" fill="#1E4C42" font-weight="600">Administration</text>
+    <line x1="748" y1="79" x2="848" y2="79" stroke="#1E4C42" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Heading -->
+  <text x="80" y="142" font-family="Georgia, serif" font-size="26" font-weight="600" fill="#1C2420">Administration &amp; Modules</text>
+  <text x="80" y="166" font-family="system-ui, sans-serif" font-size="13" fill="#5A645F">Gouvernance familiale privée, invitations à usage unique et activation granulaire des modules.</text>
+  <!-- Tabs -->
+  <g font-family="system-ui, sans-serif" font-size="13" font-weight="500">
+    <rect x="80" y="186" width="96" height="32" rx="8" fill="#1E4C42"/>
+    <text x="128" y="207" text-anchor="middle" fill="#F7F7F5">Modules</text>
+    <rect x="186" y="186" width="106" height="32" rx="8" fill="#FFFFFF" stroke="#D8DDD6"/>
+    <text x="239" y="207" text-anchor="middle" fill="#4F5954">Invitations</text>
+    <rect x="302" y="186" width="96" height="32" rx="8" fill="#FFFFFF" stroke="#D8DDD6"/>
+    <text x="350" y="207" text-anchor="middle" fill="#4F5954">Membres</text>
+    <rect x="408" y="186" width="128" height="32" rx="8" fill="#FFFFFF" stroke="#D8DDD6"/>
+    <text x="472" y="207" text-anchor="middle" fill="#4F5954">Journal d’audit</text>
+  </g>
+
+  <!-- Module Cards Grid -->
+  <g font-family="system-ui, sans-serif">
+    <!-- Card 1 -->
+    <rect x="80" y="236" width="510" height="86" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <text x="104" y="268" font-size="15" font-weight="600" fill="#1C2420">Espace familial</text>
+    <text x="104" y="290" font-size="12" fill="#5A645F">Profils, anniversaires, liens de parenté et confidentialité.</text>
+    <rect x="524" y="262" width="44" height="24" rx="12" fill="#1E4C42"/>
+    <circle cx="556" cy="274" r="9" fill="#FFFFFF"/>
+
+    <!-- Card 2 -->
+    <rect x="610" y="236" width="510" height="86" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <text x="634" y="268" font-size="15" font-weight="600" fill="#1C2420">Albums privés (AES-256-GCM)</text>
+    <text x="634" y="290" font-size="12" fill="#5A645F">Chiffrement côté client avant envoi sur le volume lienor_albums.</text>
+    <rect x="1054" y="262" width="44" height="24" rx="12" fill="#1E4C42"/>
+    <circle cx="1086" cy="274" r="9" fill="#FFFFFF"/>
+
+    <!-- Card 3 -->
+    <rect x="80" y="338" width="510" height="86" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <text x="104" y="370" font-size="15" font-weight="600" fill="#1C2420">Calendrier familial</text>
+    <text x="104" y="392" font-size="12" fill="#5A645F">Événements partagés, rappels et anniversaires de la famille.</text>
+    <rect x="524" y="364" width="44" height="24" rx="12" fill="#1E4C42"/>
+    <circle cx="556" cy="376" r="9" fill="#FFFFFF"/>
+
+    <!-- Card 4 -->
+    <rect x="610" y="338" width="510" height="86" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+    <text x="634" y="370" font-size="15" font-weight="600" fill="#1C2420">Organisation &amp; services</text>
+    <text x="634" y="392" font-size="12" fill="#5A645F">Listes de courses, tâches partagées et coordination du foyer.</text>
+    <rect x="1054" y="364" width="44" height="24" rx="12" fill="#C7CDC6"/>
+    <circle cx="1066" cy="376" r="9" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Invitations Summary Table -->
+  <rect x="80" y="444" width="1040" height="114" rx="14" fill="#FFFFFF" stroke="#E2E5E0"/>
+  <text x="104" y="476" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#1C2420">Dernières invitations (jetons aléatoires hachés SHA-256 côté serveur)</text>
+  <rect x="940" y="456" width="158" height="30" rx="8" fill="#1E4C42"/>
+  <text x="1019" y="476" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#F7F7F5">+ Créer une invitation</text>
+  <line x1="80" y1="496" x2="1120" y2="496" stroke="#E2E5E0"/>
+  <g font-family="system-ui, sans-serif" font-size="12.5">
+    <text x="104" y="522" font-weight="600" fill="#1C2420">Tante Claire</text>
+    <text x="320" y="522" fill="#5A645F">Rôle : Membre</text>
+    <text x="540" y="522" fill="#5A645F">Valide 72 h</text>
+    <rect x="960" y="505" width="90" height="24" rx="12" fill="#EFF6F4"/>
+    <text x="1005" y="521" text-anchor="middle" font-size="11" font-weight="600" fill="#1E4C42">En attente</text>
+
+    <text x="104" y="546" font-weight="600" fill="#1C2420">Oncle Marc</text>
+    <text x="320" y="546" fill="#5A645F">Rôle : Invité</text>
+    <text x="540" y="546" fill="#5A645F">Usage unique consommé</text>
+    <rect x="960" y="529" width="90" height="24" rx="12" fill="#F1F3F0"/>
+    <text x="1005" y="545" text-anchor="middle" font-size="11" font-weight="600" fill="#5A645F">Utilisée</text>
+  </g>
+</svg>

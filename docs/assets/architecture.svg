@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="1120" height="430">
+  <rect width="1120" height="430" rx="18" fill="#F7F7F5" stroke="#E2E5E0" stroke-width="1.5"/>
+  <text x="560" y="42" text-anchor="middle" font-family="Georgia, serif" font-size="20" font-weight="600" fill="#1C2420">Architecture Docker Compose &amp; isolation des réseaux</text>
+
+  <!-- Client -->
+  <rect x="34" y="160" width="176" height="108" rx="14" fill="#FFFFFF" stroke="#1E4C42" stroke-width="2"/>
+  <text x="122" y="198" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1E4C42">Appareils PWA</text>
+  <text x="122" y="218" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#4F5954">Android · iOS · Desktop</text>
+  <text x="122" y="238" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#5A645F">Rust Crypto WASM</text>
+  <text x="122" y="253" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#5A645F">+ IndexedDB local</text>
+
+  <!-- Arrow Client -> Caddy -->
+  <line x1="210" y1="214" x2="274" y2="214" stroke="#1E4C42" stroke-width="2.2"/>
+  <polygon points="274,209 284,214 274,219" fill="#1E4C42"/>
+  <text x="244" y="203" text-anchor="middle" font-family="monospace" font-size="10.5" fill="#1E4C42">HTTPS 443</text>
+
+  <!-- Caddy -->
+  <rect x="286" y="148" width="166" height="132" rx="14" fill="#1E4C42"/>
+  <text x="369" y="188" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#F7F7F5">Caddy 2</text>
+  <text x="369" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#CBE1DB">reverse-proxy TLS</text>
+  <text x="369" y="234" text-anchor="middle" font-family="monospace" font-size="10" fill="#F7F7F5">/api/* → backend</text>
+  <text x="369" y="250" text-anchor="middle" font-family="monospace" font-size="10" fill="#F7F7F5">/_matrix/* → synapse</text>
+  <text x="369" y="266" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#D8B978">/_synapse/admin → 403</text>
+
+  <!-- Internal zone box -->
+  <rect x="498" y="68" width="588" height="328" rx="16" fill="#FFFFFF" stroke="#D8DDD6" stroke-dasharray="6,5"/>
+  <text x="520" y="92" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#5A645F">Réseau interne Docker (aucun port applicatif exposé publiquement)</text>
+
+  <!-- Arrows from Caddy -->
+  <path d="M452 178 H482 V142 H524" fill="none" stroke="#5A645F" stroke-width="1.8"/>
+  <line x1="452" y1="214" x2="524" y2="214" stroke="#5A645F" stroke-width="1.8"/>
+  <path d="M452 250 H482 V312 H524" fill="none" stroke="#5A645F" stroke-width="1.8"/>
+
+  <!-- Frontend -->
+  <rect x="526" y="108" width="236" height="68" rx="12" fill="#F7F7F5" stroke="#D8DDD6"/>
+  <text x="644" y="136" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600" fill="#1C2420">frontend (Nginx non-root)</text>
+  <text x="644" y="156" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#5A645F">PWA statique · WASM · SW</text>
+
+  <!-- Backend -->
+  <rect x="526" y="190" width="236" height="82" rx="12" fill="#EFF6F4" stroke="#5CA495" stroke-width="1.5"/>
+  <text x="644" y="218" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#1E4C42">backend (FastAPI)</text>
+  <text x="644" y="238" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#4F5954">Auth Argon2id · Invitations · RBAC</text>
+  <text x="644" y="255" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#5A645F">Modules · Push VAPID (lienor_egress)</text>
+
+  <!-- Synapse -->
+  <rect x="526" y="288" width="236" height="84" rx="12" fill="#FAF4E6" stroke="#D8B978" stroke-width="1.5"/>
+  <text x="644" y="316" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#5C3D0E">synapse (Matrix privé)</text>
+  <text x="644" y="336" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#5C3D0E">E2EE Megolm · MSC3916</text>
+  <text x="644" y="353" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#7D5E1E">Fédération &amp; inscription OFF</text>
+
+  <!-- Backend -> Synapse admin internal link -->
+  <line x1="644" y1="272" x2="644" y2="288" stroke="#1E4C42" stroke-width="1.8"/>
+
+  <!-- PG App -->
+  <line x1="762" y1="230" x2="824" y2="230" stroke="#1E4C42" stroke-width="1.8"/>
+  <rect x="826" y="192" width="234" height="76" rx="12" fill="#FFFFFF" stroke="#1E4C42" stroke-width="1.5"/>
+  <text x="943" y="220" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#1C2420">postgres-app (PG 17)</text>
+  <text x="943" y="240" text-anchor="middle" font-family="monospace" font-size="10.5" fill="#1E4C42">lienor_app · lienor_db_app</text>
+  <text x="943" y="256" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#5A645F">+ volumes avatars &amp; albums</text>
+
+  <!-- PG Matrix -->
+  <line x1="762" y1="330" x2="824" y2="330" stroke="#7D5E1E" stroke-width="1.8"/>
+  <rect x="826" y="292" width="234" height="76" rx="12" fill="#FFFFFF" stroke="#D8B978" stroke-width="1.5"/>
+  <text x="943" y="320" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#1C2420">postgres-matrix (PG 17)</text>
+  <text x="943" y="340" text-anchor="middle" font-family="monospace" font-size="10.5" fill="#7D5E1E">synapse_db · C.UTF-8</text>
+  <text x="943" y="356" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#5A645F">+ volumes config &amp; media</text>
+</svg>
