@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     avatar_storage_dir: str = Field(default="/data/avatars", alias="AVATAR_STORAGE_DIR")
     avatar_max_bytes: int = Field(default=2 * 1024 * 1024, alias="AVATAR_MAX_BYTES")
 
+    # Local confined storage for client-side encrypted album media blobs
+    album_storage_dir: str = Field(default="/data/albums", alias="ALBUM_STORAGE_DIR")
+    album_max_bytes: int = Field(default=50 * 1024 * 1024, alias="ALBUM_MAX_BYTES")
+
     # Web Push VAPID configuration (server-side private key never exposed)
     vapid_public_key: str = Field(default="", alias="VAPID_PUBLIC_KEY")
     vapid_private_key: str = Field(default="", alias="VAPID_PRIVATE_KEY")

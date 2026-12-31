@@ -2,7 +2,7 @@
 
 Application familiale privée, installable (PWA), auto-hébergée sur serveur Debian et accessible uniquement sur invitation.
 
-> **État actuel — Prompt 4 (PWA et notifications)** : Lienor est une PWA installable avec Service Worker personnalisé (`src/sw.ts` en mode `injectManifest`, exclusion stricte des routes privées du cache HTTP), bandeau de mise à jour maîtrisée (`PWAUpdateBanner`), cache hors ligne IndexedDB séparé des clés crypto avec file d’attente d’envoi automatique, notifications Web Push opaques (VAPID, migration `0003_push_notifications`, préférences individuelles et heures calmes), messages vocaux chiffrés (`MediaRecorder` + lecteur déchiffré), guide multi-plateformes (`docs/pwa/PWA_AND_NOTIFICATIONS.md`) et étude de faisabilité MatrixRTC/WebRTC (`docs/calls/CALLS_FEASIBILITY.md`).
+> **État actuel — Prompt 5 (Plateforme familiale modulaire)** : Lienor intègre désormais un registre central de modules activables/désactivables (`backend/app/modules/registry.py` et garde serveur `require_module_enabled`), l’**Espace familial** (`/espace-familial`), les **Albums privés chiffrés côté client** en `AES-256-GCM` (`/albums`), le **Calendrier familial** (`/calendrier`), l’**Organisation familiale** (`/services`), l’architecture préparatoire des 6 modules futurs (désactivés par défaut), une navigation et un accueil personnalisés selon les modules actifs, la documentation de confidentialité par module et un workflow GitHub Actions CI (`.github/workflows/ci.yml`). *Les migrations `0001`–`0004`, la suite `pytest` et les tests multi-appareils doivent encore être exécutés sur le serveur Debian cible.*
 
 ## Architecture du dépôt
 
@@ -77,3 +77,5 @@ docker compose up -d --build
 - `docs/database/DATA_MODEL.md` — Modèle de données PostgreSQL
 - `docs/deployment/DEPLOYMENT_DESIGN.md` — Conception de déploiement
 - `docs/deployment/DEBIAN_INSTALL.md` — Guide d’installation Debian pas à pas
+- `docs/modules/MODULE_GUIDE.md` — Guide de création d’un futur module
+- `docs/modules/PRIVACY_BY_MODULE.md` — Confidentialité et chiffrement réel par module

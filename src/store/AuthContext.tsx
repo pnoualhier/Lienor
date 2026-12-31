@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { clearOfflineCache, saveCachedProfile } from '../matrix/offlineStore.ts';
+import { clearLocalAlbumKeys } from '../services/albumCrypto.ts';
 import { lienorApi } from '../services/apiClient.ts';
 import type { LoginResponse, MemberSummary } from '../types/api.ts';
 
@@ -86,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
     await clearOfflineCache();
+    await clearLocalAlbumKeys();
     clearSession();
   }, [accessToken, clearSession]);
 

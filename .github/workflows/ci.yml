@@ -1,0 +1,54 @@
+name: Lienor CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  frontend:
+    name: Frontend (TypeScript & Vite PWA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  backend:
+    name: Backend (Python & pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q app alembic tests ../deploy/scripts/verify-e2ee.py
+      - run: pytest -q
+
+  security-checks:
+    name: Static Hygiene & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check forbidden patterns in frontend
+        run: |
+          if grep -rnIE 'dangerouslySetInnerHTML|window\.(alert|confirm|open)' src/; then
+            echo "Forbidden unsafe pattern found in src/"
+            exit 1
+          fi
+      - name: Check leftover legacy branding
+        run: |
+          if grep -rniE 'familink' src/ backend/ deploy/ docs/ README.md; then
+            echo "Legacy branding found"
+            exit 1
+          fi

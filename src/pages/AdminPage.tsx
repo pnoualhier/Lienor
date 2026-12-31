@@ -1,5 +1,6 @@
 import { Copy, KeyRound, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ModuleManagerCard } from '../components/ModuleManagerCard.tsx';
 import { getUserFriendlyMessage } from '../lib/errors.ts';
 import { lienorApi } from '../services/apiClient.ts';
 import { useAuth } from '../store/AuthContext.tsx';
@@ -13,7 +14,7 @@ import type {
   Role,
 } from '../types/api.ts';
 
-type AdminTab = 'members' | 'invitations' | 'settings' | 'permissions' | 'audit';
+type AdminTab = 'members' | 'invitations' | 'modules' | 'settings' | 'permissions' | 'audit';
 
 const roleLabels: Record<Role, string> = {
   owner: 'Propriétaire',
@@ -138,6 +139,7 @@ export function AdminPage() {
   const tabs: { id: AdminTab; label: string; visible: boolean }[] = [
     { id: 'members', label: 'Membres', visible: hasPermission('members:read') },
     { id: 'invitations', label: 'Invitations', visible: hasPermission('invitations:read') },
+    { id: 'modules', label: 'Modules', visible: hasPermission('permissions:read') },
     { id: 'settings', label: 'Paramètres', visible: hasPermission('family_settings:read') },
     { id: 'permissions', label: 'Permissions', visible: hasPermission('permissions:read') },
     { id: 'audit', label: 'Journal', visible: hasPermission('audit:read') },
@@ -508,6 +510,13 @@ export function AdminPage() {
               </table>
             )}
           </div>
+        </section>
+      )}
+
+      {/* TAB: MODULES */}
+      {activeTab === 'modules' && (
+        <section className="mt-8">
+          <ModuleManagerCard />
         </section>
       )}
 
