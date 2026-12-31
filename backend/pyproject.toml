@@ -1,0 +1,10 @@
+[project]
+name = "lienor-api"
+version = "0.1.0"
+description = "Backend API privée Lienor (FastAPI, SQLAlchemy async, Alembic, PostgreSQL)"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+testpaths = ["tests"]

@@ -1,0 +1,61 @@
+{
+    # Automatic HTTPS managed by Caddy via Let's Encrypt
+    email {$CADDY_ACME_EMAIL}
+}
+
+{$LIENOR_DOMAIN} {
+    encode zstd gzip
+
+    # Do not log Authorization headers or cookies
+    log {
+        output stdout
+        format filter {
+            wrap json
+            fields {
+                request>headers>Authorization delete
+                request>headers>Cookie delete
+                resp_headers>Set-Cookie delete
+            }
+        }
+    }
+
+    # Strict security headers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss://{$LIENOR_DOMAIN}; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+        -Server
+    }
+
+    # HARD BLOCK: never expose Matrix Synapse Admin API publicly
+    @synapse_admin path /_synapse/admin* /_synapse/*
+    handle @synapse_admin {
+        respond "Forbidden" 403
+    }
+
+    # FastAPI backend routes (versioned API + liveness health)
+    @backend_api path /api/* /health
+    handle @backend_api {
+        reverse_proxy backend:8000 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+
+    # Matrix Synapse Client-Server API & authenticated media endpoints
+    @matrix_client path /_matrix/client/* /_matrix/media/*
+    handle @matrix_client {
+        request_body {
+            max_size {$CADDY_MAX_UPLOAD_SIZE:50MB}
+        }
+        reverse_proxy synapse:8008 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+
+    # Frontend PWA static bundle
+    handle {
+        reverse_proxy frontend:8080
+    }
+}

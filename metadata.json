@@ -1,0 +1,6 @@
+{
+  "name": "Lienor",
+  "description": "Architecture et conception de Lienor, application familiale privée sur invitation (PWA, Matrix Synapse E2EE, FastAPI, PostgreSQL).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,11 +1,79 @@
-<div align="center">
+# Lienor
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Application familiale privée, installable (PWA), auto-hébergée sur serveur Debian et accessible uniquement sur invitation.
 
-  <h1>Built with AI Studio</h2>
+> **État actuel — Prompt 4 (PWA et notifications)** : Lienor est une PWA installable avec Service Worker personnalisé (`src/sw.ts` en mode `injectManifest`, exclusion stricte des routes privées du cache HTTP), bandeau de mise à jour maîtrisée (`PWAUpdateBanner`), cache hors ligne IndexedDB séparé des clés crypto avec file d’attente d’envoi automatique, notifications Web Push opaques (VAPID, migration `0003_push_notifications`, préférences individuelles et heures calmes), messages vocaux chiffrés (`MediaRecorder` + lecteur déchiffré), guide multi-plateformes (`docs/pwa/PWA_AND_NOTIFICATIONS.md`) et étude de faisabilité MatrixRTC/WebRTC (`docs/calls/CALLS_FEASIBILITY.md`).
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Architecture du dépôt
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+```text
+.
+├── src/                        # Frontend PWA React + TypeScript strict + Vite + Tailwind + React Router
+│   ├── components/             # AppShell, RouteGuards, ErrorBoundary, PWAInstallButton, OfflineIndicator, ResilientImage
+│   ├── config/                 # Configuration publique d'environnement (VITE_*)
+│   ├── hooks/                  # useTheme, useOnlineStatus, usePWAInstall
+│   ├── lib/                    # Gestion centralisée des erreurs
+│   ├── pages/                  # Accueil, Présentation, Connexion, Inscription, Réinitialisation, Profil, Appareils, Admin, Paramètres
+│   ├── services/               # Client API typé (jeton Bearer en mémoire uniquement)
+│   └── store/                  # État client (AuthContext, vérification backend)
+├── public/                     # Icônes PWA (SVG + PNG 180/192/512/maskable)
+├── backend/                    # API FastAPI (Python 3.12+, SQLAlchemy 2.0 async, Alembic, Argon2id, pyotp, Fernet)
+│   ├── alembic/                # Migrations base applicative lienor_app (0001, 0002)
+│   ├── app/                    # Config, sécurité, permissions, services (auth, audit, synapse_admin), CLI bootstrap-owner, routes v1
+│   ├── tests/                  # Tests unitaires pytest (test_foundation.py, test_auth_family.py)
+│   └── Dockerfile
+├── deploy/
+│   ├── caddy/                  # Reverse proxy TLS automatique (Caddy 2)
+│   ├── nginx/                  # Serveur statique frontend non-root
+│   ├── scripts/                # init-env.sh et verify-stack.sh
+│   ├── synapse/                # Template homeserver.yaml privé et config logs
+│   └── .env.docker.example     # Modèle des variables Debian/Docker (sans secrets)
+├── docs/                       # Conception, décisions (ADR-001 à ADR-012), sécurité, E2EE, données, déploiement
+├── Dockerfile                  # Build multi-stage frontend PWA
+├── docker-compose.yml          # Pile complète (6 services + volume lienor_avatars)
+└── .env.example                # Variables d'environnement de l'aperçu web
+```
 
-</div>
+## Services Docker Compose
+
+| Service | Rôle | Réseau interne |
+| :--- | :--- | :--- |
+| `reverse-proxy` | Caddy 2 (HTTPS `443/tcp`, `80/tcp` ACME, CSP, blocage `/_synapse/admin/*`) | `lienor_edge`, `lienor_app` |
+| `frontend` | PWA statique Nginx non-root (`8080` interne, MIME `.wasm`) | `lienor_app` |
+| `backend` | API FastAPI versionnée (auth, invitations, profil, appareils, admin, santé) | `lienor_app`, `lienor_db_app` |
+| `synapse` | Matrix Synapse privé (inscription & fédération désactivées, MSC3916) | `lienor_app`, `lienor_db_matrix` |
+| `postgres-app` | PostgreSQL 17 dédié à FastAPI (`lienor_app`) | `lienor_db_app` (isolé) |
+| `postgres-matrix` | PostgreSQL 17 dédié à Synapse (`synapse_db`, `UTF8`/`C.UTF-8`) | `lienor_db_matrix` (isolé) |
+
+## Démarrage rapide (développement frontend)
+
+```bash
+npm install
+npm run dev      # Serveur Vite sur http://localhost:3000
+npm run lint     # Vérification TypeScript stricte
+npm run build    # Build production + génération du Service Worker PWA
+```
+
+## Déploiement sur serveur Debian
+
+Voir le guide détaillé : **[`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md)**.
+
+Résumé :
+
+```bash
+chmod +x deploy/scripts/init-env.sh deploy/scripts/verify-stack.sh
+./deploy/scripts/init-env.sh lienor.votredomaine.tld admin@votredomaine.tld
+docker compose up -d --build
+./deploy/scripts/verify-stack.sh
+```
+
+## Documentation complète
+
+- `docs/architecture/ARCHITECTURE.md` — Architecture globale et diagrammes
+- `docs/architecture/DECISIONS.md` — Décisions techniques (ADR)
+- `docs/architecture/ROADMAP.md` — Feuille de route
+- `docs/security/SECURITY_MODEL.md` — Modèle de sécurité et permissions
+- `docs/encryption/E2EE_DESIGN.md` — Conception E2EE (Rust Crypto, IndexedDB, SSSS)
+- `docs/database/DATA_MODEL.md` — Modèle de données PostgreSQL
+- `docs/deployment/DEPLOYMENT_DESIGN.md` — Conception de déploiement
+- `docs/deployment/DEBIAN_INSTALL.md` — Guide d’installation Debian pas à pas

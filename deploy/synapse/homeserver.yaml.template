@@ -1,0 +1,77 @@
+# Lienor — Matrix Synapse configuration template
+# Rendered at deployment time by deploy/scripts/init-env.sh (NO secrets in Git).
+
+server_name: "${SYNAPSE_SERVER_NAME}"
+public_baseurl: "https://${LIENOR_DOMAIN}/"
+pid_file: /data/homeserver.pid
+
+listeners:
+  - port: 8008
+    tls: false
+    type: http
+    x_forwarded: true
+    bind_addresses: ['0.0.0.0']
+    resources:
+      - names: [client]
+        compress: false
+
+# Dedicated PostgreSQL container (postgres-matrix, UTF8 / C.UTF-8)
+database:
+  name: psycopg2
+  args:
+    user: "${POSTGRES_MATRIX_USER}"
+    password: "${POSTGRES_MATRIX_PASSWORD}"
+    database: "${POSTGRES_MATRIX_DB}"
+    host: "postgres-matrix"
+    port: 5432
+    cp_min: 3
+    cp_max: 10
+
+# Strictly private family server: no public registration, no guests, no federation
+enable_registration: false
+enable_registration_without_verification: false
+allow_guest_access: false
+federation_domain_whitelist: []
+allow_public_rooms_over_federation: false
+allow_public_rooms_without_auth: false
+suppress_key_server_warning: true
+report_stats: false
+
+# Force end-to-end encryption by default for all newly created rooms
+encryption_enabled_by_default_for_room_type: all
+
+# Media storage & authenticated media enforcement (MSC3916)
+media_store_path: /data/media_store
+max_upload_size: "${SYNAPSE_MAX_UPLOAD_SIZE}"
+enable_authenticated_media: true
+enable_media_repo: true
+
+# Signing key generated once inside the persistent synapse_config volume
+signing_key_path: "/data/${SYNAPSE_SERVER_NAME}.signing.key"
+
+# Secrets injected from deployment .env (never committed to Git)
+registration_shared_secret: "${SYNAPSE_REGISTRATION_SHARED_SECRET}"
+macaroon_secret_key: "${SYNAPSE_MACAROON_SECRET_KEY}"
+form_secret: "${SYNAPSE_FORM_SECRET}"
+
+# Logging configuration
+log_config: "/data/log.config"
+
+# Restrict publishing rooms to public directory
+room_list_publication_rules:
+  - action: disallow
+
+# Reasonable login & message rate limits for a private family server
+rc_login:
+  address:
+    per_second: 0.2
+    burst_count: 5
+  account:
+    per_second: 0.2
+    burst_count: 5
+  failed_attempts:
+    per_second: 0.1
+    burst_count: 3
+
+# Keep trusted_key_servers empty because federation is disabled
+trusted_key_servers: []
