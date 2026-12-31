@@ -27,7 +27,8 @@
 > laboratoire Synapse/PostgreSQL/Chromium isolé.
 > Les tests unitaires, Playwright avec API mockée et le build ne remplacent pas les validations
 > sur Debian/TLS de production, les appareils Android/iOS physiques, Web Push réel ou l’ACL
-> Matrix par salon. Voir `docs/releases/V1.5_FINAL_VALIDATION.md` pour les preuves et réserves.
+> Matrix par salon. Voir le [rapport de préparation production](docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md)
+> pour les preuves et réserves les plus récentes.
 
 ---
 
@@ -140,6 +141,55 @@ bun run build    # Build production PWA + Service Worker + WASM
 Pour installer le navigateur utilisé par les tests E2E : `bunx playwright install chromium`.
 Les tests de routes utilisent une API mockée ; ils ne remplacent pas un test Matrix/backend réel.
 
+### Tester Lienor sur desktop ou mobile
+
+Le dépôt ne fournit **ni release GitHub, ni paquet `.deb`, ni APK**. Le support de test
+fourni est la **PWA web**, construite dans `dist/`. Une PWA ne remplace pas un paquet natif
+et nécessite un serveur HTTP(S) pour être chargée.
+
+#### Aperçu statique sur desktop — interface seule
+
+```bash
+bun install --frozen-lockfile
+bun run build
+bun run preview --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Ouvrir ensuite **http://127.0.0.1:4173/** dans le navigateur de la machine. Arrêter le preview
+avec `Ctrl+C`. Cette commande sert uniquement les fichiers de `dist/` : elle ne démarre ni
+FastAPI, ni PostgreSQL, ni Synapse. Les pages publiques sont visibles, mais la connexion,
+les conversations et les médias nécessitent la stack complète. Pour tester seulement
+l’interface sur téléphone, déposer le contenu de `dist/` sur un hébergeur HTTPS de test ;
+ne pas ouvrir `index.html` en `file://`.
+
+#### Stack complète pour desktop et mobile
+
+Prévoir une machine Debian avec Docker Compose, un domaine DNS pointant vers elle et les ports
+`80/tcp` et `443/tcp` accessibles. Utiliser un domaine et des comptes de **test**, jamais des
+données familiales réelles :
+
+```bash
+chmod +x deploy/scripts/init-env.sh deploy/scripts/verify-stack.sh
+./deploy/scripts/init-env.sh <domaine-de-test> <email-de-test>
+./deploy/scripts/init-env.sh --check
+docker compose up -d --build
+./deploy/scripts/verify-stack.sh
+```
+
+Suivre ensuite la création du compte propriétaire et du compte technique Matrix dans
+[`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md). Le fichier `.env`
+généré contient des secrets : droits `600`, ne jamais le committer.
+
+Sur mobile, ouvrir `https://<domaine-de-test>` :
+
+- Android : Chrome → installer l’application depuis le navigateur ;
+- iPhone/iPad : Safari → Partager → « Sur l’écran d’accueil » ; Web Push nécessite une version
+  iOS/iPadOS compatible et la PWA installée.
+
+Une adresse `http://<IP-LAN>:4173` peut servir au débogage statique, mais **ne suffit pas** pour
+l’installation PWA, le Service Worker, le microphone ou Web Push : ces fonctions requièrent un contexte
+HTTPS de confiance. Ne pas désactiver la vérification des certificats pour contourner ce point.
+
 ### 🐍 Backend (Python 3.12+ / pytest)
 
 ```bash
@@ -199,7 +249,13 @@ docker compose up -d --build
 - 🏛️ [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) — Architecture globale
 - 🧭 [`docs/architecture/DECISIONS.md`](docs/architecture/DECISIONS.md) — Décisions d’architecture (ADR)
 - 🗺️ [`docs/architecture/ROADMAP.md`](docs/architecture/ROADMAP.md) — Feuille de route
-- ✅ [`docs/releases/V1.5_FINAL_VALIDATION.md`](docs/releases/V1.5_FINAL_VALIDATION.md) — Rapport de clôture et verdict V1.5
+- ✅ [`docs/releases/V1.5_FINAL_VALIDATION.md`](docs/releases/V1.5_FINAL_VALIDATION.md) — Rapport de clôture V1.5
+- 🚦 [`docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md`](docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md) — Préparation à la production et verdict le plus récent
+- 📱 [`docs/releases/PHYSICAL_DEVICE_VALIDATION.md`](docs/releases/PHYSICAL_DEVICE_VALIDATION.md) — Grille de test Android/iOS physique
+- 🐧 [`docs/releases/DEBIAN_PRODUCTION_VALIDATION.md`](docs/releases/DEBIAN_PRODUCTION_VALIDATION.md) — Recette Debian/TLS et sauvegardes
+- 🔔 [`docs/releases/WEB_PUSH_REAL_VALIDATION.md`](docs/releases/WEB_PUSH_REAL_VALIDATION.md) — Validation Web Push réelle
+- 🎙️ [`docs/releases/VOICE_MESSAGES_REAL_VALIDATION.md`](docs/releases/VOICE_MESSAGES_REAL_VALIDATION.md) — Validation des messages vocaux
+- 🧱 [`docs/security/SYNAPSE_MEDIA_ACL_ANALYSIS.md`](docs/security/SYNAPSE_MEDIA_ACL_ANALYSIS.md) — Analyse ACL des médias Synapse
 - 🛡️ [`docs/security/SECURITY_MODEL.md`](docs/security/SECURITY_MODEL.md) — Modèle de sécurité et permissions
 - 🔐 [`docs/encryption/E2EE_DESIGN.md`](docs/encryption/E2EE_DESIGN.md) — Conception E2EE (Rust Crypto, IndexedDB, SSSS)
 - 🗄️ [`docs/database/DATA_MODEL.md`](docs/database/DATA_MODEL.md) — Modèle de données PostgreSQL
