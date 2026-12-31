@@ -1,6 +1,6 @@
 # Lienor — Conception du Chiffrement de Bout en Bout (E2EE)
 
-> **Statut** : implémenté et validé en laboratoire isolé (Synapse 1.140.0, SDK Rust Crypto et Chromium) pour les échanges Alice/Bob, les médias, la récupération et le SAS. La validation sur appareils physiques, le rendu React automatisé et le déploiement Debian de production restent à exécuter.
+> **Statut** : implémenté et partiellement validé en laboratoire isolé (Synapse 1.140.0, SDK Rust Crypto et Chromium) pour les échanges Alice/Bob, les médias, la sauvegarde des clés et des parcours antérieurs de récupération/SAS. Les tests Playwright/Chromium du dépôt sont exécutés avec API mockée pour les routes ; les validations sur appareils physiques et le déploiement Debian de production restent à exécuter. La limite d’ACL média MSC3916 demeure explicite.
 > **Moteur cryptographique** : `matrix-js-sdk` (v45.x) + `@matrix-org/matrix-sdk-crypto-wasm` (`vodozemac`, Rust)
 > **Règle absolue** : Aucune cryptographie propriétaire. Aucun accès serveur aux clés privées de déchiffrement ni à la clé de récupération.
 
@@ -72,6 +72,20 @@ Lors de l'appel à `await matrixClient.initRustCrypto({ useIndexedDB: true, cryp
 | **Changement de domaine / origine** | Passage de `app.a.tld` à `app.b.tld` | **Élevé** | `IndexedDB` est strictement lié à l'origine (protocole + hôte + port). Le nom de domaine final doit être figé avant l'ouverture à la famille. |
 | **Navigation privée / incognito** | IndexedDB effacé à la fermeture de la fenêtre | **Moyen** | Détection indicative si possible + recommandation d'installer la PWA en mode normal. |
 | **Incompatibilité de schéma WASM lors d'une mise à jour** | Saut majeur de `matrix-sdk-crypto-wasm` | **Moyen** | Tester systématiquement les montées de version de `matrix-js-sdk` sur une session existante avant déploiement ; sauvegardes SSSS actives. |
+
+### Correctifs de confidentialité du cache applicatif
+
+- `src/matrix/offlineStore.ts` est passé en version 2 : les instantanés de timeline ne
+  conservent plus `media`, donc ni clés/IV/hash `EncryptedFile` ni URL de média. Les
+  timelines de version 1, susceptibles de contenir ces métadonnées, sont effacés une fois
+  lors de la migration ; la synchronisation Matrix les reconstruit.
+- `src/services/albumCrypto.ts` est passé en version 2 : les clés brutes d’albums sont
+  indexées par `(ownerId, albumId)` et les anciennes entrées non scopées sont écartées.
+  Ces clés restent des données locales extractibles sur l’appareil, pas des `CryptoKey`
+  non extractibles.
+- Les timelines déchiffrés restent donc en clair dans IndexedDB sur l’appareil de confiance.
+  La déconnexion et la révocation ne peuvent pas recaller des copies déjà exportées ou
+  déchiffrées hors du contrôle du navigateur.
 
 ### Interdiction explicite
 - **Ne jamais** exporter manuellement les clés privées IndexedDB vers le backend FastAPI ou dans `localStorage`.
@@ -185,10 +199,12 @@ sequenceDiagram
 Les tests suivants ont été exécutés contre Synapse `1.140.0` et PostgreSQL `17`, avec des comptes et volumes propres au laboratoire :
 
 - **Alice/Bob/Eve avec deux clients Rust Crypto** : salon privé chiffré, messages dans les deux sens, déchiffrement effectif, événements bruts `m.room.encrypted` sans clair, refus de join/lecture pour Eve.
-- **Médias** : image, document et audio chiffrés avec `EncryptedFile v2`, téléchargement authentifié, déchiffrement octet par octet et refus d’un ciphertext altéré. Le test d’injection d’un média en clair dans un salon chiffré est désormais bloqué par le correctif fail-closed.
+- **Médias** : image, document et audio chiffrés avec `EncryptedFile v2`, téléchargement authentifié, déchiffrement octet par octet, refus d’un ciphertext altéré, identifiants média modifiés refusés (`404`) et réutilisation d’une URL avec un jeton révoqué refusée. Le test d’injection d’un média en clair dans un salon chiffré est bloqué par le correctif fail-closed.
 - **Multi-appareils et récupération** : nouveau appareil sans Recovery Key incapable de déchiffrer l’historique, mauvaise Recovery Key refusée, bonne Recovery Key restaurant `1/1` session, ancien message redevenu lisible. La révocation du deuxième appareil invalide son jeton (`401`) mais n’efface pas le clair déjà déchiffré en mémoire.
 - **SAS** : auto-vérification entre deux appareils et vérification croisée entre deux comptes distincts ; emojis/nombres identiques, état `Done`, puis confiance Cross-Signing vérifiée après propagation.
 - **Chromium avec IndexedDB** : restauration de session après rechargement, persistance des clés, absence du jeton Matrix dans `localStorage`, sauvegarde/restauration via `matrixManager.ts` et révocation. Ce sont des contextes Chromium isolés, pas des téléphones physiques.
+- **État asynchrone du backup** : les tests unitaires couvrent `not_configured`, `unknown`, `pending`, `confirmed` et `failed`; une séquence Synapse/SDK réelle est passée de `not_configured` à `pending`, puis `confirmed`, avec événement `sessionsRemaining=0` et absence de faux état confirmé.
+- **Playwright du dépôt** : 9 tests Chromium exécutés avec succès. Six tests de routes utilisent une API mockée ; trois tests exercent les migrations IndexedDB réelles. Ils ne valident pas un backend/Matrix réel.
 
 ### Commandes reproductibles
 
@@ -213,8 +229,8 @@ Le second script ne valide pas SAS/SSSS, la restauration, les appareils physique
 ### Limites et validations restant à exécuter
 
 - Le endpoint MSC3916 exige un jeton, mais Synapse ne contrôle pas l’appartenance au salon : un utilisateur authentifié connaissant le `mxc` peut télécharger le ciphertext. Le clair nécessite les métadonnées `EncryptedFile` dans l’événement chiffré ; ne pas revendiquer une ACL média par salon.
-- Le téléversement des clés de sauvegarde est asynchrone (délai aléatoire SDK jusqu’à 10 secondes). « Backup actif » ne signifie pas instantanément que toutes les clés sont déjà téléversées ; attendre la fin du téléversement avant une restauration ou une déconnexion.
+- Le téléversement des clés de sauvegarde est asynchrone (délai SDK jusqu’à environ 10 secondes). L’interface distingue désormais `non configurée`, `inconnu`, `en cours`, `confirmée` et `en échec`; `KeyBackupStatus(true)` seul ne suffit plus à annoncer une confirmation. Attendre la fin du téléversement avant une restauration ou une déconnexion.
 - Tester sur deux appareils physiques Android/iOS : SAS, perte/révocation, changement de mot de passe, reconnexion réseau, messages vocaux et médias interrompues.
-- Exécuter le parcours React de la modale SAS et les tests E2E Playwright du dépôt ; les tests Chromium du laboratoire valident les fonctions et IndexedDB, pas chaque composant React.
+- Les 9 tests Playwright du dépôt sont exécutés, mais six routes sont mockées et trois tests IndexedDB ne couvrent pas le parcours React de la modale SAS. Le parcours SAS et les appareils physiques restent à valider.
 - Valider le déploiement Debian réel, TLS/Caddy, les migrations et les sauvegardes/restaurations PostgreSQL. Aucun de ces tests de production n’est déclaré ici.
 

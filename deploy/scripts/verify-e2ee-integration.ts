@@ -8,9 +8,10 @@
  * TEST_USER_C=eve TEST_PASS_C=... bun deploy/scripts/verify-e2ee-integration.ts
  *
  * Ce script teste les messages dans les deux sens, les événements bruts, Eve,
- * et des médias image/document/audio. Il ne teste pas SAS/SSSS, la restauration,
- * les appareils physiques ni le rendu React. ALLOW_PLAINTEXT_INJECTION=1 active
- * uniquement le test malveillant de laboratoire ; ne pas l'utiliser en production.
+ * et des médias image/document/audio, avec identifiants modifiés et jeton révoqué.
+ * Il ne teste pas SAS/SSSS, la restauration, les appareils physiques ni le rendu React.
+ * ALLOW_PLAINTEXT_INJECTION=1 active uniquement le test malveillant de laboratoire ;
+ * ne pas l'utiliser en production.
  */
 import {
   createClient,
@@ -203,6 +204,7 @@ async function main() {
       // A valid tiny PNG; thumbnail generation is optional and non-fatal in this runtime.
       { kind: 'image', name: `pixel-${Date.now()}.png`, type: 'image/png', bytes: new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,8,215,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130]) },
     ] as const;
+    let lastMediaPath = '';
     for (const media of mediaCases) {
       const caption = `media-${media.kind}-${Date.now()}`;
       const file = new File([media.bytes], media.name, { type: media.type });
@@ -211,7 +213,12 @@ async function main() {
       const content = event.getContent() as any;
       const encryptedFile = content.file;
       if (!encryptedFile?.url || encryptedFile.v !== 'v2') throw new Error(`${media.kind}: missing EncryptedFile v2`);
-      const downloaded = await downloadMatrixMedia(bob, { encryptedFile, mxcUrl: null, mimetype: media.type });
+      const downloaded = await downloadMatrixMedia(bob, {
+        encryptedFile,
+        mxcUrl: null,
+        mimetype: media.type,
+        roomEncrypted: true,
+      });
       const downloadedBytes = new Uint8Array(await downloaded.arrayBuffer());
       if (downloadedBytes.length !== media.bytes.length || downloadedBytes.some((byte, i) => byte !== media.bytes[i])) {
         throw new Error(`${media.kind}: decrypted bytes mismatch`);
@@ -220,9 +227,14 @@ async function main() {
       assertNoPlaintext(rawMediaEvent, caption);
       if (JSON.stringify(rawMediaEvent).includes(media.name)) throw new Error(`${media.kind}: filename exposed in raw event`);
       const mediaPath = `/_matrix/client/v1/media/download/${encodeURIComponent(encryptedFile.url.replace('mxc://', '').split('/')[0])}/${encodeURIComponent(encryptedFile.url.replace('mxc://', '').split('/')[1])}`;
+      lastMediaPath = mediaPath;
+      const modifiedMediaPath = `${mediaPath.slice(0, -1)}${mediaPath.endsWith('A') ? 'B' : 'A'}`;
       const noAuth = await fetch(`${baseUrl}${mediaPath}`);
       const eveMedia = await fetch(`${baseUrl}${mediaPath}`, { headers: { Authorization: `Bearer ${eveAuth.access_token}` } });
+      const modifiedMedia = await fetch(`${baseUrl}${modifiedMediaPath}`, { headers: { Authorization: `Bearer ${eveAuth.access_token}` } });
       if (![401, 403, 404].includes(noAuth.status)) throw new Error(`${media.kind}: unauthenticated media returned ${noAuth.status}`);
+      if (![400, 404].includes(modifiedMedia.status)) throw new Error(`${media.kind}: modified media identifier returned ${modifiedMedia.status}`);
+      pass(`${media.kind} media modified identifier rejected`, { httpStatus: modifiedMedia.status });
       observations.push({ name: `${media.kind} media server ACL`, status: 'LIMITATION', eveStatus: eveMedia.status, note: 'Synapse authenticated media requires a token but does not enforce room membership; ciphertext only without EncryptedFile metadata.' });
       const bobMediaResponse = await fetch(`${baseUrl}${mediaPath}`, { headers: { Authorization: `Bearer ${bobAuth.access_token}` } });
       if (!bobMediaResponse.ok) throw new Error(`${media.kind}: Bob media returned ${bobMediaResponse.status}`);
@@ -233,6 +245,14 @@ async function main() {
       if (!integrityRejected) throw new Error(`${media.kind}: tampered ciphertext accepted`);
       pass(`média ${media.kind} chiffré, déchiffré, authentifié et intégrité vérifiée`, { eventId: event.getId(), bytes: media.bytes.length });
     }
+
+    await check('une URL média ne reste pas accessible avec un jeton révoqué', async () => {
+      if (!lastMediaPath) throw new Error('No media URL was captured');
+      const logout = await api(eveAuth.access_token, 'POST', '/_matrix/client/v3/logout', {});
+      if (logout.status !== 200) throw new Error(`Eve logout returned ${logout.status}`);
+      const reused = await fetch(`${baseUrl}${lastMediaPath}`, { headers: { Authorization: `Bearer ${eveAuth.access_token}` } });
+      if (![401, 403].includes(reused.status)) throw new Error(`Revoked token reused media URL returned ${reused.status}`);
+    });
 
     if (process.env.ALLOW_PLAINTEXT_INJECTION === '1') {
       // Security edge case: bypass the SDK on purpose to emulate an old/malicious client

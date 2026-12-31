@@ -24,7 +24,7 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 - **Framework** : React `19.0.1`, TypeScript strict (`tsc --noEmit`), Vite `8.3.0`, React Router `7.18.8`, Tailwind CSS `4.3.3` (`@tailwindcss/vite`).
 - **Messagerie & E2EE** : `matrix-js-sdk@^45.4.0` + `@matrix-org/matrix-sdk-crypto-wasm` (`vodozemac`, initialisé via `initRustCrypto` avec IndexedDB isolé par utilisateur/appareil).
 - **PWA** : `vite-plugin-pwa@^2.0.0` (stratégie `injectManifest` avec `src/sw.ts`).
-- **Tests** : `bun test` (unitaires WebCrypto `EncryptedFile` v2 & logique heures calmes notifications). `src/**/__tests__` est exclu de `tsconfig.json` pour préserver un typage navigateur strict sans globals Node/Bun.
+- **Tests** : `bun test` (unitaires WebCrypto `EncryptedFile` v2, backup asynchrone, cache et notifications), `playwright test` (routes React avec API mockée et migrations IndexedDB Chromium). `src/**/__tests__` est exclu de `tsconfig.json` pour préserver un typage navigateur strict sans globals Node/Bun.
 
 ### Backend (API métier familiale)
 - **Runtime** : Python `3.12+`, FastAPI, SQLAlchemy 2.0 async, Alembic (head : `0004_modular_family_platform`), PostgreSQL 17 (`lienor_app`).
@@ -75,17 +75,18 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 ## 5. État actuel (pré-validation V1 — parties 1/2 et 2/2)
 
 - **Modules présents** : socle technique, authentification/invitations/MFA/RBAC, messagerie Matrix, PWA/hors ligne, notifications directes, vocaux, registre de modules, `family_space`, `albums`, `calendar` et `organization`.
-- **Corrections locales** : CI workflow, permissions FastAPI, isolation des abonnements push, gardes RBAC, sessions frontend, purges IndexedDB et scripts de déploiement. Les modifications ne sont pas poussées sans autorisation.
+- **Corrections de clôture** : CI workflow, permissions FastAPI, isolation des abonnements push, gardes RBAC, sessions frontend/401, purges IndexedDB, clés d’albums scopées et scripts de déploiement. La publication et la CI du commit de clôture sont tracées dans le rapport de release.
 - **Corrections partie 2/2** : blocage des messages/médias en clair dans un salon E2EE, propagation des erreurs de purge à la déconnexion, garde-fou SSSS existant, template Synapse valide (`deny`, whitelist de fédération vide) et base Matrix en collations `C`.
-- **Tests unitaires/build exécutés sur l’état final** : `bun test` 14/14 (36 assertions), `pytest -q` 61/61, TypeScript, build PWA, Compose, template Synapse et `actionlint` réussis. Les tests E2EE de laboratoire sont détaillés dans `docs/encryption/E2EE_DESIGN.md`.
-- **CI distante** : les runs `53007115791`, `53005911090` et `53000516908` sont en `failure` ; les corrections locales ne sont pas commitées et poussées et aucun nouveau run n’a été lancé.
-- **Validé en laboratoire partie 2/2** : Synapse 1.140/PostgreSQL 17, Alice/Bob/Eve avec Rust Crypto, médias, SAS croisé, SSSS/Key Backup, restauration, révocation et Chromium/IndexedDB. **Non validé sur production/physique** : PostgreSQL applicatif/Caddy, migrations réelles, tests mobile, Web Push VAPID, sauvegardes Debian et parcours React automatisé. La limite MSC3916 (pas d’ACL par salon) reste documentée.
+- **Tests exécutés sur l’état de clôture** : `bun test` 27/27 (69 assertions), `pytest -q` 70/70, TypeScript frontend et E2E, Playwright Chromium 9/9, build PWA, Compose, template Synapse et `actionlint` réussis. Les tests E2EE de laboratoire sont détaillés dans `docs/encryption/E2EE_DESIGN.md`.
+- **CI distante** : la base `38a8569` est verte avec le run `53026331749` (quatre jobs). Les correctifs de clôture doivent faire l’objet d’une nouvelle exécution après publication ; ne pas réutiliser l’ancien run comme preuve du nouveau commit.
+- **Validé en laboratoire de clôture** : Synapse 1.140/PostgreSQL 17, Alice/Bob/Eve avec Rust Crypto, médias chiffrés, identifiants modifiés/jeton révoqué, séquence réelle d’état de backup et Chromium/IndexedDB. Les restaurations Compose/PostgreSQL/Alembic ont aussi été testées dans des bases isolées. **Non validé sur production/physique** : Debian/TLS réel, migrations sur copie réelle, tests mobile, réception Web Push réelle, parcours vocal complet et sauvegarde automatisée. La limite MSC3916 (pas d’ACL par salon) reste documentée.
 
 ---
 
 ## 6. Limites connues et compromis assumés
 
-- **Cache hors ligne (`lienor-offline-cache`)** : stocke jusqu’à 150 messages déchiffrés en clair en IndexedDB pour la lecture hors connexion ; la purge est tentée à la déconnexion et une suppression bloquée est signalée.
+- **Cache hors ligne (`lienor-offline-cache` v2)** : stocke jusqu’à 150 messages déchiffrés en clair en IndexedDB pour la lecture hors connexion, mais exclut les objets média et leurs clés/IV/hash ; les timelines v1 sont purgés lors de la migration. La purge est tentée à la déconnexion et une suppression bloquée est signalée. Les copies déjà déchiffrées/exportées ne sont pas recallables.
+- **Clés d’albums locales** : la base v2 isole les clés par `(ownerId, albumId)` et écarte les anciennes entrées non scopées, mais les clés brutes restent extractibles sur l’appareil ; elles ne sont pas des `CryptoKey` non extractibles.
 - **Avatars de groupe Matrix (`m.room.avatar`)** : authentifiés MSC3916 mais non chiffrés E2EE (contrainte du protocole Matrix pour l’état de salon).
 - **Réactions mises en file hors ligne** : `flushOfflineQueue` appelle `toggleReaction(..., null)` sans connaître un éventuel identifiant de réaction existant sur le serveur (risque mineur de doublon à la reconnexion).
 - **Inscription & Synapse** : le provisioning `synapse.provision_user` précède `db.commit()` ; un échec DB rare après coup laisserait un compte Matrix orphelin.
@@ -98,7 +99,7 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 ```bash
 # Frontend
 bun install --frozen-lockfile
-bun run lint && bun test && bun run build
+bun run lint && bun run lint:e2e && bun test && bun run test:e2e && bun run build
 
 # Backend (environnement de test dédié)
 cd backend && python3 -m venv .venv && source .venv/bin/activate

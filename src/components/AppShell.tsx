@@ -21,7 +21,7 @@ import { PWAUpdateBanner } from './PWAUpdateBanner.tsx';
 
 export function AppShell() {
   const { isAuthenticated, hasPermission, logout } = useAuth();
-  const { session: matrixSession, logoutMatrix } = useMatrix();
+  const { logoutMatrix } = useMatrix();
   const { isModuleEnabled } = useModules();
   const navigate = useNavigate();
 
@@ -79,13 +79,12 @@ export function AppShell() {
       ];
 
   const handleLogout = async () => {
-    if (matrixSession) {
-      try {
-        await logoutMatrix(false);
-      } catch {
-        // MatrixContext has already cleared the local client; continue the
-        // application logout instead of blocking the user in a failed tab.
-      }
+    try {
+      // Also purge a stored session that has not finished restoring in React.
+      await logoutMatrix(false);
+    } catch {
+      // MatrixContext has already cleared the local client; continue the
+      // application logout instead of blocking the user in a failed tab.
     }
     await logout();
     navigate('/', { replace: true });

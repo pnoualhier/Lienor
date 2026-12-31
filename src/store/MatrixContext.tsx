@@ -25,6 +25,11 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  buildKeyBackupState,
+  reconcileKeyBackupState,
+  reduceKeyBackupEvent,
+} from '../matrix/keyBackupState.ts';
+import {
   fetchKeyBackupState,
   listOwnMatrixDevices,
   loginMatrixWithPassword,
@@ -59,6 +64,7 @@ import type {
   StoredMatrixSession,
 } from '../matrix/types.ts';
 import { showOpaqueNotificationFallback } from '../services/notificationsService.ts';
+import { useAuth } from './AuthContext.tsx';
 
 interface MatrixContextValue {
   status: MatrixConnectionStatus;
@@ -94,14 +100,13 @@ interface MatrixContextValue {
   dismissVerification: () => void;
 }
 
-const DEFAULT_BACKUP_STATE: KeyBackupState = {
+const DEFAULT_BACKUP_STATE: KeyBackupState = buildKeyBackupState({
   crossSigningReady: false,
   secretStorageReady: false,
-  backupEnabled: false,
   backupVersion: null,
   backupTrusted: false,
-  pendingKeysCount: null,
-};
+  checked: false,
+});
 
 const MatrixContext = createContext<MatrixContextValue | null>(null);
 
@@ -117,6 +122,9 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [queuedCount, setQueuedCount] = useState(0);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const { isAuthenticated } = useAuth();
+  const isAuthenticatedRef = useRef(isAuthenticated);
+  isAuthenticatedRef.current = isAuthenticated;
 
   const clientRef = useRef<MatrixClient | null>(null);
   const flushingQueueRef = useRef(false);
@@ -226,7 +234,7 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
     if (!clientRef.current) return;
     const state = await fetchKeyBackupState(clientRef.current);
     if (mountedRef.current) {
-      setKeyBackup(state);
+      setKeyBackup((previous) => reconcileKeyBackupState(state, previous));
     }
   }, []);
 
@@ -360,7 +368,23 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
       });
       c.on(RoomMemberEvent.Typing, () => bumpRevisionAndRooms());
 
-      c.on(CryptoEvent.KeyBackupStatus, () => {
+      c.on(CryptoEvent.KeyBackupStatus, (enabled) => {
+        if (mountedRef.current) {
+          setKeyBackup((previous) => reduceKeyBackupEvent(previous, { type: 'status', enabled }));
+        }
+        void refreshKeyBackup();
+      });
+      c.on(CryptoEvent.KeyBackupSessionsRemaining, (remaining) => {
+        if (mountedRef.current) {
+          setKeyBackup((previous) =>
+            reduceKeyBackupEvent(previous, { type: 'sessionsRemaining', remaining }),
+          );
+        }
+      });
+      c.on(CryptoEvent.KeyBackupFailed, (errCode) => {
+        if (mountedRef.current) {
+          setKeyBackup((previous) => reduceKeyBackupEvent(previous, { type: 'failed', errCode }));
+        }
         void refreshKeyBackup();
       });
       c.on(CryptoEvent.UserTrustStatusChanged, () => {
@@ -384,6 +408,10 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
   );
 
   const attemptRestore = useCallback(async () => {
+    if (!isAuthenticatedRef.current) {
+      if (mountedRef.current) setStatus('disconnected');
+      return;
+    }
     setStatus('restoring');
     setError(null);
     try {
@@ -415,7 +443,6 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     mountedRef.current = true;
-    void attemptRestore();
 
     const handleOnline = () => {
       void flushOfflineQueue();
@@ -444,6 +471,25 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
       clientRef.current = null;
     };
   }, [attemptRestore, flushOfflineQueue]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      if (clientRef.current) {
+        stopActiveClient();
+        clientRef.current = null;
+        if (mountedRef.current) {
+          setClient(null);
+          setSession(null);
+          setRooms([]);
+          setStatus('disconnected');
+        }
+      }
+      return;
+    }
+    if (!clientRef.current) {
+      void attemptRestore();
+    }
+  }, [isAuthenticated, attemptRestore]);
 
   const loginMatrix = useCallback(
     async (params: {

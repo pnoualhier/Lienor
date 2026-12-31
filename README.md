@@ -20,11 +20,13 @@
 
 ---
 
-> 🛡️ **État du projet — Pré-validation V1, partie 1/2**
+> 🛡️ **État du projet — clôture de la pré-validation V1.5**
 >
-> Les modules V1 existants sont inventoriés et plusieurs anomalies locales ont été corrigées.
-> Les tests unitaires et de build ne remplacent pas les validations sur PostgreSQL/Synapse, les navigateurs/appareils, Web Push VAPID, E2EE multi-appareils ou les sauvegardes réelles.
-> **La partie 2/2 et les fonctionnalités V1.5 ne sont pas commencées.** Voir `docs/architecture/ROADMAP.md` pour l’état détaillé.
+> La base publiée `38a8569` a une CI GitHub Actions verte. Les correctifs de clôture ont été
+> testés localement et dans un laboratoire Synapse/PostgreSQL/Chromium isolé.
+> Les tests unitaires, Playwright avec API mockée et le build ne remplacent pas les validations
+> sur Debian/TLS de production, les appareils Android/iOS physiques, Web Push réel ou l’ACL
+> Matrix par salon. Voir `docs/releases/V1.5_FINAL_VALIDATION.md` pour les preuves et réserves.
 
 ---
 
@@ -128,9 +130,14 @@ Lienor embarque un nouvel emblème vectoriel et bitmap dédié (toit de foyer pr
 bun install --frozen-lockfile
 bun run dev      # Serveur de développement Vite (port 3000)
 bun run lint     # Vérification TypeScript stricte (tsc --noEmit)
-bun test         # Tests unitaires WebCrypto E2EE & notifications
+bun run lint:e2e # Typage des tests Playwright
+bun test         # Tests unitaires WebCrypto E2EE, backup et notifications
+bun run test:e2e # Tests Chromium (routes mockées et IndexedDB)
 bun run build    # Build production PWA + Service Worker + WASM
 ```
+
+Pour installer le navigateur utilisé par les tests E2E : `bunx playwright install chromium`.
+Les tests de routes utilisent une API mockée ; ils ne remplacent pas un test Matrix/backend réel.
 
 ### 🐍 Backend (Python 3.12+ / pytest)
 
@@ -145,27 +152,32 @@ ENVIRONMENT='development' pytest -q
 Ces tests utilisent des doublures (`TestClient`, fakes SQLAlchemy et mocks) : ils ne
 connectent pas à PostgreSQL/Synapse et ne valident pas les notifications Push réelles.
 
-**Résultats de la partie 1 sur l’état local** : `bun test` 12/12, `pytest -q` 61/61,
-TypeScript et build PWA réussis. La CI GitHub distante reste en échec tant que ces
-modifications locales ne sont pas commitées et poussées et qu’un run n’a pas été relancé.
+**Résultats de clôture sur l’état local** : `bun test` 27/27, `pytest -q` 70/70,
+TypeScript frontend et tests E2E, Playwright Chromium 9/9 et build PWA réussis.
+La CI de la base `38a8569` est verte (run `53026331749`) ; une nouvelle exécution distante
+est nécessaire après publication des correctifs de clôture.
 
 ### Validations restant à exécuter sur une infrastructure réelle
 
-- PostgreSQL, migrations Alembic et séparation des deux bases ;
-- Synapse, fédération réellement désactivée, Rust Crypto, SAS, SSSS et médias MSC3916 ;
-- Web Push VAPID sur un navigateur/installé PWA, y compris Android et iOS ;
-- enregistrement/lecture vocaux sur mobile et désactivation effective du micro ;
-- Caddy/TLS, sauvegardes et restauration sur Debian.
+- Déploiement Debian/TLS/Caddy de production et migration d’une copie de base réelle ;
+- automatisation et restauration hors site des sauvegardes, sans confondre base et clés E2EE ;
+- Web Push VAPID avec réception effective sur navigateur/PWA, y compris Android et iOS ;
+- envoi, réception, déchiffrement et lecture croisée des messages vocaux sur mobile ;
+- parcours SAS/SSSS, multi-appareils et révocation sur deux appareils physiques ;
+- contrôle de l’ACL Matrix par salon : Synapse renvoie encore le ciphertext à un non-membre
+  authentifié connaissant le MXC, sans les métadonnées `EncryptedFile` du clair.
 
-Ces points ne sont pas déclarés validés par les tests unitaires du dépôt.
+Ces points ne sont pas déclarés validés par les tests unitaires du dépôt. Le détail et le
+verdict sont dans `docs/releases/V1.5_FINAL_VALIDATION.md`.
 
 ---
 
 ## 🐧 Déploiement sur Debian
 
 Consultez le guide complet : **[`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md)**.
-La procédure de sauvegarde/restauration y est décrite comme manuelle et non testée ; aucun
-script de sauvegarde automatisé n’est implémenté dans cette partie.
+Les dumps et restaurations ont été testés dans des bases Docker isolées ; le déploiement
+Debian/TLS réel et l’automatisation des sauvegardes hors site restent à valider. Aucun
+script de sauvegarde automatisé n’est implémenté dans cette clôture.
 
 ```bash
 chmod +x deploy/scripts/init-env.sh deploy/scripts/verify-stack.sh
@@ -186,6 +198,7 @@ docker compose up -d --build
 - 🏛️ [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) — Architecture globale
 - 🧭 [`docs/architecture/DECISIONS.md`](docs/architecture/DECISIONS.md) — Décisions d’architecture (ADR)
 - 🗺️ [`docs/architecture/ROADMAP.md`](docs/architecture/ROADMAP.md) — Feuille de route
+- ✅ [`docs/releases/V1.5_FINAL_VALIDATION.md`](docs/releases/V1.5_FINAL_VALIDATION.md) — Rapport de clôture et verdict V1.5
 - 🛡️ [`docs/security/SECURITY_MODEL.md`](docs/security/SECURITY_MODEL.md) — Modèle de sécurité et permissions
 - 🔐 [`docs/encryption/E2EE_DESIGN.md`](docs/encryption/E2EE_DESIGN.md) — Conception E2EE (Rust Crypto, IndexedDB, SSSS)
 - 🗄️ [`docs/database/DATA_MODEL.md`](docs/database/DATA_MODEL.md) — Modèle de données PostgreSQL

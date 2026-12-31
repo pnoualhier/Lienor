@@ -1,7 +1,7 @@
 # Lienor — PWA, mode hors ligne, notifications push et messages vocaux
 
-> **Statut** : Partiellement implémenté et partiellement testé — pré-validation partie 1/2.
-> Les tests unitaires/build ne valident pas Web Push, MediaRecorder, MSC3916 ou le parcours mobile réel.
+> **Statut** : partiellement implémenté et partiellement testé — clôture de pré-validation V1.5.
+> Les tests unitaires/build, les 9 tests Playwright/Chromium et l’enregistrement Chromium avec micro simulé sont exécutés. La réception Web Push réelle, le parcours vocal complet entre utilisateurs et les tests mobiles physiques ne sont pas validés.
 > **Architecture** : `vite-plugin-pwa` (`injectManifest`) + Service Worker dédié (`src/sw.ts`) + cache hors ligne IndexedDB séparé (`src/matrix/offlineStore.ts`) + API Web Push VAPID FastAPI (`backend/app/api/v1/endpoints/notifications.py`).
 
 ---
@@ -31,7 +31,7 @@
 | :--- | :--- | :--- |
 | **Cache Storage (Service Worker `src/sw.ts`)** | Uniquement fichiers statiques publics (JS, CSS, HTML, icônes, polices, WASM Rust Crypto `~4,7 Mo`). | Routes `/api/*`, `/_matrix/*`, `/_synapse/*` et `/health` forcées en **`NetworkOnly`** (aucune réponse privée ni jeton mis en cache HTTP). |
 | **IndexedDB `lienor-crypto-*`** | Clés privées Olm / Megolm / Cross-Signing (gérées par `matrix-js-sdk` Rust Crypto). | Jamais ouvert par le Service Worker ; protégé par verrou exclusif mono-onglet (`navigator.locks`). |
-| **IndexedDB `lienor-offline-cache`** | Instantanés **déjà déchiffrés** des salons/messages (plafonné à 150 messages/salon), profil d’affichage non sensible et file d’attente d’opérations (`send_text`, `send_edit`, `react`, `mark_read`). | Aucun mot de passe, aucun jeton Bearer ni code MFA. Purge demandée à la déconnexion ; une suppression bloquée remonte une erreur au lieu d’annoncer un faux succès. |
+| **IndexedDB `lienor-offline-cache` v2** | Instantanés **déjà déchiffrés** des salons/messages (plafonné à 150 messages/salon), profil d’affichage non sensible et file d’attente d’opérations (`send_text`, `send_edit`, `react`, `mark_read`). Les objets média et leurs clés/IV/hash sont exclus ; les timelines v1 sont purgés lors de la migration. | Aucun mot de passe, aucun jeton Bearer ni code MFA. Purge demandée à la déconnexion ; une suppression bloquée remonte une erreur au lieu d’annoncer un faux succès. Les copies déjà déchiffrées/exportées ne sont pas recallables. |
 
 - Les opérations en file d’attente repartent automatiquement dès le retour du réseau (`online` + synchronisation Matrix `Prepared`/`Syncing`), et repassent obligatoirement par le garde-fou `assertRoomEncrypted`.
 - L’envoi de **pièces jointes ou de messages vocaux chiffrés** requiert une connexion active (pas de mise en cache de blobs volumineux non chiffrés).
@@ -104,6 +104,13 @@ Aucun sender événementiel Matrix/Sygnal n’est déployé. Les heures silencie
 appliquées par le repli local avec l’heure du navigateur ; une application serveur des
 horaires par appareil nécessiterait de stocker un fuseau horaire explicite.
 
+**Preuves de clôture** : une paire EC P-256 temporaire isolée a permis de vérifier la
+configuration VAPID, la clé publique exposée par l’API, les préférences, les heures
+silencieuses et le maintien de `include_preview=false` malgré une requête à `true`. Le test sans abonnement a renvoyé
+`sent=0`, `failed=0` avec un message explicite. **Aucune réception Web Push réelle n’a
+été établie** : les contextes Chromium de test n’ont pas fourni d’abonnement exploitable.
+Ne pas publier la clé privée et ne pas déclarer Android/iOS validés sans appareils réels.
+
 ---
 
 ## 4. Messages vocaux chiffrés
@@ -114,6 +121,8 @@ horaires par appareil nécessiterait de stocker un fuseau horaire explicite.
   - `audio/ogg;codecs=opus` (repli Firefox).
 - **Flux complet** : enregistrement avec chronomètre (limite 5 min), arrêt, écoute locale avant envoi, suppression/annulation (avec coupure immédiate du micro), puis **chiffrement client `EncryptedFile` v2 (AES-256-CTR + SHA-256)** avant upload sur Synapse.
 - **Lecture (`VoiceMessagePlayer`)** : téléchargement Matrix authentifié, vérification SHA-256 et déchiffrement local, lecture/pause, barre de progression déplaçable, durée et téléchargement. MSC3916 a été testé sur Synapse de laboratoire : un jeton est requis, mais il n’existe pas d’ACL média par salon ; seule la protection E2EE du contenu reste garantie sans les métadonnées.
+
+**Preuve de clôture limitée** : Chromium avec périphérique micro simulé a validé l’autorisation, l’enregistrement, l’arrêt, l’aperçu et l’annulation. Le WebM produit a présenté une durée `Infinity` dans cet environnement factice. **L’envoi à un autre utilisateur, la réception, le déchiffrement, la lecture croisée et les tests sur téléphone réel ne sont pas validés.**
 
 ---
 
@@ -133,3 +142,18 @@ horaires par appareil nécessiterait de stocker un fuseau horaire explicite.
 | Lecture médias déchiffrés | Lecture/pause/seek audio + vidéo/image | Lecture/pause/seek audio (vérifier codec mp4/webm inter-appareils) | OK | OK | OK |
 
 > **Point de vigilance codec croisé** : un vocal enregistré sur Chrome Android (`audio/webm;codecs=opus`) peut nécessiter Safari iOS récent (17+) pour la lecture native. Vérifier systématiquement la lecture croisée **Android → iPhone** et **iPhone → Android** lors de la recette familiale.
+
+### Grille physique à remplir — aucun test physique exécuté
+
+Les versions et résultats ci-dessous sont à renseigner lors de la recette ;
+aucun appareil Android ou iPhone réel n’a été utilisé pendant cette clôture.
+
+| Appareil | Système | Navigateur | Version | Fonction testée | Résultat | Date |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Android à renseigner | À renseigner | Chrome / PWA | À renseigner | Installation, connexion, messagerie | Non exécuté | — |
+| Android à renseigner | À renseigner | Chrome / PWA | À renseigner | Réception push opaque, vocaux, session/appareils, réouverture | Non exécuté | — |
+| iPhone à renseigner | iOS 16.4+ ou version à renseigner | Safari / PWA installée | À renseigner | Installation, connexion, messagerie | Non exécuté | — |
+| iPhone à renseigner | iOS 16.4+ ou version à renseigner | Safari / PWA installée | À renseigner | Réception push opaque, vocaux, session/appareils, réouverture | Non exécuté | — |
+
+Pour chaque ligne, conserver le résultat observé (`réussi`, `échec`, `bloqué`) et la date ;
+ne pas transformer cette grille en preuve anticipée.

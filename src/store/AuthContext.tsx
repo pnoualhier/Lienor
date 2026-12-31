@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { clearOfflineCache, saveCachedProfile } from '../matrix/offlineStore.ts';
+import { logoutMatrixSession } from '../matrix/matrixManager.ts';
+import { clearMatrixSession } from '../matrix/sessionStore.ts';
 import { AppError } from '../lib/errors.ts';
 import { clearLocalAlbumKeys } from '../services/albumCrypto.ts';
 import { lienorApi, setUnauthorizedHandler } from '../services/apiClient.ts';
@@ -65,10 +67,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpiresAt(null);
   }, []);
 
-  useEffect(() => {
-    setUnauthorizedHandler(clearSession);
-    return () => setUnauthorizedHandler(null);
+  const handleUnauthorized = useCallback(async () => {
+    clearSession();
+    // Do not call lienorApi.logout here: a 401 must not recursively invoke
+    // this handler. Matrix cleanup is local and also covers a stored session
+    // that has not finished restoring in React.
+    const results = await Promise.allSettled([
+      logoutMatrixSession({ clearLocalKeys: false }),
+      clearLocalAlbumKeys(),
+    ]);
+    if (results.some((result) => result.status === 'rejected')) {
+      console.warn('Certaines données locales n’ont pas pu être purgées après une expiration de session.');
+    }
   }, [clearSession]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(handleUnauthorized);
+    return () => setUnauthorizedHandler(null);
+  }, [handleUnauthorized]);
 
   const refreshMe = useCallback(async () => {
     if (!accessToken) {
@@ -101,7 +117,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Always clear local in-memory session even if backend already expired/revoked it.
       }
     }
-    const cleanupResults = await Promise.allSettled([clearOfflineCache(), clearLocalAlbumKeys()]);
+    const cleanupResults = await Promise.allSettled([
+      clearMatrixSession(),
+      clearOfflineCache(),
+      clearLocalAlbumKeys(),
+    ]);
     if (cleanupResults.some((result) => result.status === 'rejected')) {
       // Do not report a successful purge when IndexedDB is still blocked; local session logout continues.
       console.warn('Certaines données locales n’ont pas pu être purgées.');

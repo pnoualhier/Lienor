@@ -4,11 +4,13 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthContext, get_auth_context
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.models.foundation import AppSetting, FamilyMember
 from app.schemas.auth import MemberSummary, MessageResponse, ProfileUpdateRequest
 from app.services.auth import build_member_summary
 
@@ -139,9 +141,31 @@ async def delete_my_avatar(
 @router.get("/avatars/{filename}")
 async def get_avatar(
     filename: str,
-    _context: AuthContext = Depends(get_auth_context),
+    context: AuthContext = Depends(get_auth_context),
+    db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     target = _resolve_avatar_path(filename)
+    result = await db.execute(select(FamilyMember).where(FamilyMember.avatar_filename == filename))
+    member = result.scalar_one_or_none()
+    if member is None or member.status != "active":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image introuvable.")
+
+    if context.member.role == "guest" and member.id != context.member.id:
+        setting_result = await db.execute(
+            select(AppSetting).where(AppSetting.key == "allow_guest_directory")
+        )
+        setting = setting_result.scalar_one_or_none()
+        guest_directory = bool(setting is not None and setting.value.get("value", False))
+        visible_to_guests = bool(
+            (member.privacy_preferences or {}).get("visible_to_guests", False)
+        )
+        if not guest_directory or not visible_to_guests:
+            # Use 404 for hidden profiles to avoid avatar-based enumeration.
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image introuvable.")
+
     if not target.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image introuvable.")
-    return FileResponse(target, headers={"X-Content-Type-Options": "nosniff"})
+    return FileResponse(
+        target,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )

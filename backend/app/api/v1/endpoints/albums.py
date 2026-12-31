@@ -346,7 +346,12 @@ async def download_encrypted_album_blob(
     target = _resolve_album_blob(media.storage_filename)
     if not target.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fichier absent du stockage.")
-    return FileResponse(target, media_type="application/octet-stream", filename=media.storage_filename)
+    return FileResponse(
+        target,
+        media_type="application/octet-stream",
+        filename=media.storage_filename,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/media/{media_id}/comments", status_code=status.HTTP_201_CREATED)
@@ -361,7 +366,7 @@ async def add_album_comment(
     if media is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Média introuvable.")
     role = await _get_album_role(db, media.album_id, context.member.id, "albums:manage" in context.permissions)
-    if role is None:
+    if role not in ("contributor", "manager"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accès refusé.")
     c = AlbumComment(media_id=media_id, author_id=context.member.id, body=payload.body.strip())
     db.add(c)
@@ -382,7 +387,7 @@ async def toggle_album_reaction(
     if media is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Média introuvable.")
     role = await _get_album_role(db, media.album_id, context.member.id, "albums:manage" in context.permissions)
-    if role is None:
+    if role not in ("contributor", "manager"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accès refusé.")
     existing_res = await db.execute(
         select(AlbumReaction).where(

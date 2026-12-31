@@ -29,13 +29,25 @@ export interface MatrixDeviceEntry {
   verificationStatus: 'verified' | 'unverified' | 'unknown';
 }
 
+export type KeyBackupPhase =
+  | 'not_configured'
+  | 'unknown'
+  | 'pending'
+  | 'confirmed'
+  | 'failed';
+
 export interface KeyBackupState {
   crossSigningReady: boolean;
   secretStorageReady: boolean;
   backupEnabled: boolean;
   backupVersion: string | null;
   backupTrusted: boolean;
+  /** False until the first SDK/server state check has completed. */
+  backupChecked: boolean;
+  /** Null means that the SDK has not reported a queue count yet. */
   pendingKeysCount: number | null;
+  /** Last explicit SDK backup error, retained until new progress or re-enabling. */
+  backupError: string | null;
 }
 
 export interface ActiveVerificationState {

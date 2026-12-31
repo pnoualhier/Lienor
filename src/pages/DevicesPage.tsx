@@ -3,6 +3,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { EncryptionOnboardingModal } from '../components/messaging/EncryptionOnboardingModal.tsx';
 import { VerificationModal } from '../components/messaging/VerificationModal.tsx';
 import { getUserFriendlyMessage } from '../lib/errors.ts';
+import {
+  deriveKeyBackupPhase,
+  keyBackupErrorMessage,
+  keyBackupPhaseLabel,
+} from '../matrix/keyBackupState.ts';
 import { startSelfVerification } from '../matrix/matrixManager.ts';
 import { lienorApi } from '../services/apiClient.ts';
 import { useAuth } from '../store/AuthContext.tsx';
@@ -33,6 +38,8 @@ export function DevicesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [confirmLogoutWithoutBackup, setConfirmLogoutWithoutBackup] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const backupPhase = deriveKeyBackupPhase(keyBackup);
+  const backupErrorMessage = keyBackupErrorMessage(keyBackup);
 
   const loadDevices = useCallback(async () => {
     if (!accessToken) return;
@@ -105,7 +112,7 @@ export function DevicesPage() {
   };
 
   const handleSafeMatrixLogout = async (force = false) => {
-    if (!keyBackup.backupEnabled && !force) {
+    if (backupPhase !== 'confirmed' && !force) {
       setConfirmLogoutWithoutBackup(true);
       return;
     }
@@ -175,9 +182,13 @@ export function DevicesPage() {
               <p className="mt-1 text-xs text-[#4F5954] dark:text-[#A8B0AB]">
                 Appareil actuel : <span className="font-mono">{matrixSession.deviceId}</span> ·
                 Cross-Signing : {keyBackup.crossSigningReady ? 'Actif' : 'Non initialisé'} ·
-                Sauvegarde des clés :{' '}
-                {keyBackup.backupEnabled ? 'Active' : 'Non configurée'}
+                Sauvegarde des clés : {keyBackupPhaseLabel(keyBackup)}
               </p>
+              {backupErrorMessage && (
+                <p className="mt-2 text-xs text-[#9E2A2B] dark:text-[#F29C9C]" role="alert">
+                  {backupErrorMessage}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button
@@ -209,9 +220,15 @@ export function DevicesPage() {
           {confirmLogoutWithoutBackup && (
             <div className="mt-4 rounded-xl border border-[#E0B4B4] bg-[#FDF2F2] p-3.5 text-xs text-[#7E2324] dark:border-[#5C2B2C] dark:bg-[#2A1819] dark:text-[#F4B4B5]">
               <p>
-                Aucune sauvegarde des clés E2EE n’est active sur ce compte. Effacer les clés
-                locales peut rendre vos anciens messages définitivement illisibles.
+                {backupPhase === 'pending'
+                  ? 'La sauvegarde des clés est encore en cours ou sa confirmation est inconnue. Attendez la mention « Confirmée » avant de purger les clés locales.'
+                  : backupPhase === 'failed'
+                    ? 'La sauvegarde des clés a échoué. Effacer les clés locales peut rendre vos anciens messages définitivement illisibles.'
+                    : backupPhase === 'unknown'
+                      ? 'L’état de la sauvegarde ne peut pas être confirmé. Effacer les clés locales peut rendre vos anciens messages illisibles.'
+                      : 'Aucune sauvegarde des clés E2EE n’est confirmée sur ce compte. Effacer les clés locales peut rendre vos anciens messages définitivement illisibles.'}
               </p>
+              {backupErrorMessage && <p className="mt-2">{backupErrorMessage}</p>}
               <div className="mt-2.5 flex gap-2">
                 <button
                   type="button"

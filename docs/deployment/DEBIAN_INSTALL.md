@@ -234,7 +234,7 @@ docker compose up -d --build
 
 > **Note E2EE** : les clés cryptographiques privées des conversations et les clés de récupération base58 ne sont **jamais** stockées sur le serveur. Chaque membre doit conserver sa clé de récupération hors ligne dans un gestionnaire de mots de passe.
 
-### Sauvegarde à chaud — exemple manuel, non automatisé et non testé
+### Sauvegarde à chaud — exemple manuel, non automatisé ; restaurations isolées testées
 
 > **Avertissement** : les commandes ci-dessous produisent des dumps et une copie de `.env`
 > **non chiffrés** dans le répertoire local. Elles ne constituent pas une sauvegarde 3-2-1.
@@ -277,4 +277,45 @@ cp .env "$BACKUP_DIR/env.backup" && chmod 600 "$BACKUP_DIR/env.backup"
 - **Synapse reste en état `unhealthy` ou redémarre** : vérifiez que `postgres-matrix` est `healthy` et que `lc_collate`/`lc_ctype` sont `C` (`docker compose logs synapse`).
 - **FastAPI renvoie `503` sur `/api/v1/health`** : consultez les champs `checks.database` et `checks.matrix` de la réponse JSON ainsi que `docker compose logs backend`.
 - **Erreur `401` ou `503` sur `/api/v1/system/info`** : assurez-vous que `LIENOR_ADMIN_API_TOKEN` contient au moins 24 caractères dans `.env` et est transmis dans l’en-tête `Authorization: Bearer <jeton>`.
+
+---
+
+## 11. Preuves de clôture isolées et recette Debian réelle restante
+
+### Exécuté dans un environnement Docker isolé
+
+Les contrôles suivants ont été exécutés avec un projet Compose jetable, des ports élevés et
+des bases ne contenant aucune donnée familiale :
+
+- cinq services (`postgres-app`, `postgres-matrix`, `synapse`, `backend`, `frontend`)
+  `running` et `healthy` après redémarrage ;
+- bases séparées : application `lienor_app` en `C.UTF-8`, Matrix `synapse_db` en `C` ;
+  aucune table applicative détectée dans le schéma Matrix ;
+- Alembic : tête unique `0004_modular_family_platform` et génération SQL hors ligne de
+  462 lignes ;
+- healthchecks backend/Synapse/frontend sains ; configuration Caddy validée (`Valid
+  configuration`, sans certificat public réel) ;
+- dumps et restaurations dans des bases isolées : sonde applicative, revision Alembic,
+  sonde Matrix et tables Matrix principales retrouvées.
+
+Ces résultats ne constituent **pas** une validation d’un serveur Debian de production,
+d’un domaine public, d’un certificat Let’s Encrypt ou d’une donnée réelle.
+
+### Recette obligatoire sur le serveur Debian cible
+
+1. Sauvegarder puis cloner une copie des bases et volumes ; ne jamais utiliser de données
+   familiales pour un test destructif.
+2. Exécuter `./deploy/scripts/init-env.sh --check`, `docker compose config -q`, construire
+   et démarrer la pile, puis `./deploy/scripts/verify-stack.sh`.
+3. Vérifier `docker compose ps`, les healthchecks, les deux bases/collations, Alembic
+   `current`, la fédération/inscription Synapse et les journaux Caddy.
+4. Obtenir un certificat TLS sur le domaine réel, tester HTTPS, redirections, en-têtes et
+   l’absence d’exposition des interfaces administratives et des services Matrix internes.
+5. Faire un dump des deux bases et des volumes, chiffrer l’archive hors site, restaurer
+   dans une pile isolée et vérifier un login ainsi qu’un ancien message avec une clé de
+   récupération ou un appareil déjà vérifié.
+6. Compléter la grille Android/iOS de `docs/pwa/PWA_AND_NOTIFICATIONS.md` sur appareils
+   physiques. La restauration PostgreSQL ne restaure pas les clés E2EE d’un utilisateur.
+
+Aucun script automatisé de sauvegarde/restauration 3-2-1 n’est inclus dans cette clôture.
 

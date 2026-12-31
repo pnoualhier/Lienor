@@ -66,7 +66,14 @@ export default function App() {
                   <Routes>
                     <Route element={<AppShell />}>
                       <Route path="/" element={<HomePage />} />
-                      <Route path="/messages" element={<MessagingPage />} />
+                      <Route
+                        path="/messages"
+                        element={
+                          <RequireAuth>
+                            <MessagingPage />
+                          </RequireAuth>
+                        }
+                      />
                       <Route path="/a-propos" element={<AboutPage />} />
                       <Route path="/connexion" element={<LoginPage />} />
                       <Route path="/inscription" element={<RegisterPage />} />

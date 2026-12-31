@@ -5,6 +5,7 @@
  */
 
 const ALBUM_KEYS_DB = 'lienor-album-keys';
+const ALBUM_KEYS_DB_VERSION = 2;
 
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -96,46 +97,75 @@ export async function decryptAlbumBlob(
 
 function openKeyringDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(ALBUM_KEYS_DB, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains('keys')) {
-        req.result.createObjectStore('keys', { keyPath: 'albumId' });
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB indisponible'));
+      return;
+    }
+    const req = indexedDB.open(ALBUM_KEYS_DB, ALBUM_KEYS_DB_VERSION);
+    req.onupgradeneeded = (event) => {
+      const db = req.result;
+      const oldVersion = (event as IDBVersionChangeEvent).oldVersion;
+      // Version 1 stored raw keys by albumId alone. Those records cannot be
+      // attributed safely to an owner, so discard them and require re-unlock.
+      if (oldVersion < ALBUM_KEYS_DB_VERSION && db.objectStoreNames.contains('keys')) {
+        db.deleteObjectStore('keys');
+      }
+      if (!db.objectStoreNames.contains('keys')) {
+        db.createObjectStore('keys', { keyPath: ['ownerId', 'albumId'] });
       }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB indisponible'));
+    req.onblocked = () => reject(new Error('Migration du keyring albums bloquée'));
   });
 }
 
-export async function saveLocalAlbumKey(albumId: string, keyB64: string): Promise<void> {
+export async function saveLocalAlbumKey(
+  ownerId: string,
+  albumId: string,
+  keyB64: string,
+): Promise<void> {
+  if (!ownerId || !albumId) {
+    throw new Error('Propriétaire et album requis pour stocker une clé locale.');
+  }
   const db = await openKeyringDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction('keys', 'readwrite');
-    tx.objectStore('keys').put({ albumId, keyB64: keyB64.trim() });
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error ?? new Error('Erreur sauvegarde clé album'));
-    };
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('keys', 'readwrite');
+      tx.objectStore('keys').put({ ownerId, albumId, keyB64: keyB64.trim() });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Erreur sauvegarde clé album'));
+      tx.onabort = () => reject(tx.error ?? new Error('Sauvegarde de clé album annulée'));
+    });
+  } finally {
+    db.close();
+  }
 }
 
-export async function loadLocalAlbumKey(albumId: string): Promise<string | null> {
+export async function loadLocalAlbumKey(
+  ownerId: string,
+  albumId: string,
+): Promise<string | null> {
+  if (!ownerId || !albumId) return null;
   try {
     const db = await openKeyringDb();
-    return await new Promise<string | null>((resolve) => {
-      const tx = db.transaction('keys', 'readonly');
-      const req = tx.objectStore('keys').get(albumId);
-      req.onsuccess = () => {
-        const res = req.result as { keyB64?: string } | undefined;
-        resolve(res?.keyB64 ?? null);
-      };
-      req.onerror = () => resolve(null);
-      tx.oncomplete = () => db.close();
-    });
+    try {
+      return await new Promise<string | null>((resolve, reject) => {
+        const tx = db.transaction('keys', 'readonly');
+        const req = tx.objectStore('keys').get([ownerId, albumId]);
+        let key: string | null = null;
+        req.onsuccess = () => {
+          const res = req.result as { keyB64?: string } | undefined;
+          key = res?.keyB64 ?? null;
+        };
+        req.onerror = () => reject(req.error ?? new Error('Lecture de clé album impossible'));
+        tx.oncomplete = () => resolve(key);
+        tx.onerror = () => reject(tx.error ?? new Error('Lecture de clé album impossible'));
+        tx.onabort = () => reject(tx.error ?? new Error('Lecture de clé album annulée'));
+      });
+    } finally {
+      db.close();
+    }
   } catch {
     return null;
   }
@@ -143,10 +173,16 @@ export async function loadLocalAlbumKey(albumId: string): Promise<string | null>
 
 export async function clearLocalAlbumKeys(): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  await new Promise<void>((resolve, reject) => {
-    const req = indexedDB.deleteDatabase(ALBUM_KEYS_DB);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error ?? new Error('Impossible de purger les clés locales des albums'));
-    req.onblocked = () => reject(new Error('Purge des clés locales des albums bloquée'));
-  });
+  const db = await openKeyringDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('keys', 'readwrite');
+      tx.objectStore('keys').clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Impossible de purger les clés locales des albums'));
+      tx.onabort = () => reject(tx.error ?? new Error('Purge des clés locales des albums annulée'));
+    });
+  } finally {
+    db.close();
+  }
 }

@@ -234,9 +234,14 @@ PY
   docker compose run --rm --no-deps --entrypoint sh -v "$PWD/deploy/synapse/log.config:/tmp/log.config:ro" synapse -c \
     "cp /tmp/log.config /data/log.config && chown 991:991 /data/log.config && chmod 644 /data/log.config"
 
+  # Les volumes Docker nommés sont root-owned à la création. Synapse tourne
+  # avec UID/GID 991 et doit pouvoir écrire dans son media_store.
+  docker compose run --rm --no-deps --entrypoint sh synapse -c \
+    "chown -R 991:991 /data/media_store && chmod 700 /data/media_store"
+
   # Génère une clé de signature Synapse unique si absente
   docker compose run --rm --no-deps --entrypoint sh -e SYNAPSE_SERVER_NAME="${SYNAPSE_SERVER_NAME}" synapse -c \
-    "if [ ! -f \"/data/\${SYNAPSE_SERVER_NAME}.signing.key\" ]; then python3 -m synapse.config._base --generate-keys --config-path /data/homeserver.yaml; chown 991:991 \"/data/\${SYNAPSE_SERVER_NAME}.signing.key\"; chmod 600 \"/data/\${SYNAPSE_SERVER_NAME}.signing.key\"; fi"
+    "if [ ! -f \"/data/\${SYNAPSE_SERVER_NAME}.signing.key\" ]; then python3 -m synapse.app.homeserver --generate-keys --config-path /data/homeserver.yaml; chown 991:991 \"/data/\${SYNAPSE_SERVER_NAME}.signing.key\"; chmod 600 \"/data/\${SYNAPSE_SERVER_NAME}.signing.key\"; fi"
 
   echo "[ok] Configuration Matrix Synapse et clé de signature initialisées dans le volume persistant."
 else

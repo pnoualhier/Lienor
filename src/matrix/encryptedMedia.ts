@@ -222,11 +222,11 @@ export async function downloadMatrixMedia(
     encryptedFile: EncryptedFile | null;
     mxcUrl: string | null;
     mimetype: string;
-    /** Refuse plaintext media when the containing room requires E2EE. */
-    roomEncrypted?: boolean;
+    /** Must be explicit; omitted values fail closed for plaintext media. */
+    roomEncrypted: boolean;
   },
 ): Promise<Blob> {
-  if (opts.roomEncrypted && !opts.encryptedFile) {
+  if (opts.roomEncrypted !== false && !opts.encryptedFile) {
     throw new Error('Média non chiffré refusé dans une conversation chiffrée.');
   }
   const mxc = opts.encryptedFile?.url ?? opts.mxcUrl;

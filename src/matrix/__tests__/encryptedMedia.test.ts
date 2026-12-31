@@ -123,6 +123,15 @@ describe('Matrix EncryptedFile v2 (WebCrypto AES-256-CTR + SHA-256)', () => {
         roomEncrypted: true,
       }),
     ).rejects.toThrow('Média non chiffré refusé');
+
+    // An untyped/legacy caller that omits the flag must not re-enable plaintext.
+    await expect(
+      downloadMatrixMedia(client, {
+        encryptedFile: null,
+        mxcUrl: 'mxc://localhost/plaintext',
+        mimetype: 'text/plain',
+      } as never),
+    ).rejects.toThrow('Média non chiffré refusé');
   });
 });
 

@@ -1,4 +1,5 @@
 import { env } from '../config/env.ts';
+import { notifyUnauthorized } from './apiClient.ts';
 
 function apiUrl(path: string): string {
   const base = env.apiBaseUrl ? env.apiBaseUrl.replace(/\/$/, '') : '';
@@ -20,6 +21,9 @@ export async function moduleFetch<T>(
     },
   });
   if (!response.ok) {
+    if (response.status === 401) {
+      await notifyUnauthorized();
+    }
     const body = (await response.json().catch(() => null)) as {
       error?: { message?: string };
       detail?: string;

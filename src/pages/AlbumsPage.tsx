@@ -192,7 +192,7 @@ function AlbumMediaCard({
 }
 
 export function AlbumsPage() {
-  const { accessToken, hasPermission } = useAuth();
+  const { accessToken, hasPermission, member } = useAuth();
   const canCreate = hasPermission('albums:create');
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [selected, setSelected] = useState<AlbumSummary | null>(null);
@@ -235,18 +235,26 @@ export function AlbumsPage() {
   }, [loadAlbums]);
 
   useEffect(() => {
-    if (!selected) {
-      setAlbumKey(null);
+    let cancelled = false;
+    setAlbumKey(null);
+    if (!selected || !member?.id) {
       setMediaList([]);
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
-    void loadLocalAlbumKey(selected.id).then((key) => setAlbumKey(key));
+    void loadLocalAlbumKey(member.id, selected.id).then((key) => {
+      if (!cancelled) setAlbumKey(key);
+    });
     void loadMedia();
-  }, [selected, loadMedia]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, loadMedia, member?.id]);
 
   const handleCreateAlbum = async (e: FormEvent) => {
     e.preventDefault();
-    if (!accessToken || !title.trim()) return;
+    if (!accessToken || !member?.id || !title.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -260,7 +268,7 @@ export function AlbumsPage() {
           encryption_key_fingerprint: fingerprint,
         }),
       });
-      await saveLocalAlbumKey(created.id, keyB64);
+      await saveLocalAlbumKey(member.id, created.id, keyB64);
       setCreatedKeyHint(keyB64);
       setTitle('');
       setEventTag('');
@@ -277,7 +285,7 @@ export function AlbumsPage() {
 
   const handleUnlock = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selected || !unlockInput.trim()) return;
+    if (!selected || !member?.id || !unlockInput.trim()) return;
     setError(null);
     try {
       const fp = await computeAlbumKeyFingerprint(unlockInput.trim());
@@ -285,7 +293,7 @@ export function AlbumsPage() {
         setError('Clé invalide : l’empreinte ne correspond pas à cet album.');
         return;
       }
-      await saveLocalAlbumKey(selected.id, unlockInput.trim());
+      await saveLocalAlbumKey(member.id, selected.id, unlockInput.trim());
       setAlbumKey(unlockInput.trim());
       setUnlockInput('');
     } catch {

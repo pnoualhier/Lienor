@@ -34,10 +34,24 @@ interface RequestOptions {
   acceptedStatuses?: number[];
 }
 
-let unauthorizedHandler: (() => void) | null = null;
+export type UnauthorizedHandler = () => void | Promise<void>;
 
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   unauthorizedHandler = handler;
+}
+
+/** Run the same session cleanup for both the main API and module API clients. */
+export async function notifyUnauthorized(): Promise<void> {
+  const handler = unauthorizedHandler;
+  if (!handler) return;
+  try {
+    await handler();
+  } catch (error) {
+    // Preserve the original HTTP error; cleanup failures remain visible in logs.
+    console.warn('Le nettoyage de session après 401 a échoué.', error);
+  }
 }
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -88,7 +102,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
     if (!response.ok && !options.acceptedStatuses?.includes(response.status)) {
       if (response.status === 401 && options.token) {
-        unauthorizedHandler?.();
+        await notifyUnauthorized();
       }
       if (isApiErrorPayload(payload)) {
         throw new AppError({

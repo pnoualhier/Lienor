@@ -6,12 +6,13 @@ import type { ReplyPreview, RoomSummary, TimelineMessage } from './types.ts';
  * Security boundaries:
  * - Strictly separate from `lienor-crypto-*` (never touches Rust Crypto keys).
  * - Never stores passwords, Matrix access tokens, Bearer tokens, or MFA data.
- * - Stores only already-decrypted snapshots for offline reading on this trusted
- *   device, and is completely wiped on explicit logout.
+ * - Stores only already-decrypted text snapshots for offline reading on this
+ *   trusted device; media objects and their key material are never cached.
+ *   The database is purged on explicit logout.
  */
 
 const DB_NAME = 'lienor-offline-cache';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const MAX_CACHED_MESSAGES_PER_ROOM = 150;
 
 export type QueuedOperationKind = 'send_text' | 'send_edit' | 'react' | 'mark_read';
@@ -63,8 +64,14 @@ function openOfflineDb(): Promise<IDBDatabase> {
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (event) => {
       const db = req.result;
+      const oldVersion = (event as IDBVersionChangeEvent).oldVersion;
+      // Version 1 could persist complete media objects, including raw keys.
+      // Clear legacy decrypted timelines once; online Matrix sync restores them.
+      if (oldVersion > 0 && oldVersion < DB_VERSION && db.objectStoreNames.contains('timelines')) {
+        req.transaction?.objectStore('timelines').clear();
+      }
       if (!db.objectStoreNames.contains('rooms')) {
         db.createObjectStore('rooms', { keyPath: 'userId' });
       }
@@ -135,13 +142,22 @@ export async function loadCachedRooms(userId: string): Promise<RoomSummary[]> {
   }
 }
 
+/**
+ * Cached timelines are display-only text snapshots. Matrix media metadata can
+ * contain the raw EncryptedFile key and IV; never persist that key material in
+ * this separate, non-crypto database.
+ */
+export function sanitizeTimelineForCache(messages: TimelineMessage[]): TimelineMessage[] {
+  return messages.map((message) => ({ ...message, media: null }));
+}
+
 export async function saveCachedTimeline(
   userId: string,
   roomId: string,
   messages: TimelineMessage[],
 ): Promise<void> {
   try {
-    const trimmed = messages.slice(-MAX_CACHED_MESSAGES_PER_ROOM);
+    const trimmed = sanitizeTimelineForCache(messages.slice(-MAX_CACHED_MESSAGES_PER_ROOM));
     const record: TimelineRecord = {
       key: `${userId}::${roomId}`,
       userId,
@@ -232,10 +248,18 @@ export async function updateQueuedOperation(op: QueuedOperation): Promise<void> 
 
 export async function clearOfflineCache(): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  await new Promise<void>((resolve, reject) => {
-    const req = indexedDB.deleteDatabase(DB_NAME);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error ?? new Error('Impossible de purger le cache hors ligne'));
-    req.onblocked = () => reject(new Error('Purge du cache hors ligne bloquée par un autre onglet'));
-  });
+  const db = await openOfflineDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(['rooms', 'timelines', 'profiles', 'outbox'], 'readwrite');
+      for (const storeName of ['rooms', 'timelines', 'profiles', 'outbox']) {
+        tx.objectStore(storeName).clear();
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Impossible de purger le cache hors ligne'));
+      tx.onabort = () => reject(tx.error ?? new Error('Purge du cache hors ligne annulée'));
+    });
+  } finally {
+    db.close();
+  }
 }

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { apiRequest, setUnauthorizedHandler } from '../../services/apiClient.ts';
+import { moduleFetch } from '../../services/modulesApi.ts';
 
 const originalFetch = globalThis.fetch;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -44,6 +45,41 @@ test('authenticated 401 clears the session handler but login 401 does not', asyn
       status: 401,
     });
     expect(unauthorizedCalls).toBe(1);
+  } finally {
+    restoreBrowserGlobals();
+  }
+});
+
+test('async unauthorized cleanup is awaited before the 401 is returned', async () => {
+  installBrowserGlobals();
+  let cleaned = false;
+  setUnauthorizedHandler(async () => {
+    await Promise.resolve();
+    cleaned = true;
+  });
+  globalThis.fetch = (async () =>
+    jsonResponse(401, { error: { code: 'invalid_session', message: 'Session expirée' } })) as typeof fetch;
+
+  try {
+    await expect(apiRequest('/protected', { token: 'token' })).rejects.toMatchObject({ status: 401 });
+    expect(cleaned).toBe(true);
+  } finally {
+    restoreBrowserGlobals();
+  }
+});
+
+test('module API 401 invokes the same session cleanup handler', async () => {
+  installBrowserGlobals();
+  let cleanupCalls = 0;
+  setUnauthorizedHandler(() => {
+    cleanupCalls += 1;
+  });
+  globalThis.fetch = (async () =>
+    jsonResponse(401, { error: { code: 'invalid_session', message: 'Session expirée' } })) as typeof fetch;
+
+  try {
+    await expect(moduleFetch('/albums', 'token')).rejects.toMatchObject({ message: 'Session expirée' });
+    expect(cleanupCalls).toBe(1);
   } finally {
     restoreBrowserGlobals();
   }

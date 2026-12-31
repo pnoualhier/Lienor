@@ -18,6 +18,7 @@ import { RoomSettingsDrawer } from '../components/messaging/RoomSettingsDrawer.t
 import { VerificationModal } from '../components/messaging/VerificationModal.tsx';
 import { env } from '../config/env.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
+import { deriveKeyBackupPhase, keyBackupPhaseLabel } from '../matrix/keyBackupState.ts';
 import {
   buildRoomTimelineMessages,
   editEncryptedTextMessage,
@@ -467,14 +468,14 @@ export function MessagingPage() {
             />
           </div>
 
-          {!keyBackup.backupEnabled && (
+          {deriveKeyBackupPhase(keyBackup) !== 'confirmed' && (
             <button
               type="button"
               onClick={() => setOnboardingOpen(true)}
               className="flex w-full items-center gap-2 rounded-lg border border-[#D4B483] bg-[#FFF8EB] px-3 py-2 text-left text-xs text-[#5C3D0E] dark:border-[#6B532B] dark:bg-[#2B2214] dark:text-[#F4D9A6]"
             >
               <ShieldAlert className="h-4 w-4 shrink-0" />
-              <span>Sauvegarde des clés non activée · Configurer</span>
+              <span>Sauvegarde des clés : {keyBackupPhaseLabel(keyBackup)} · Configurer</span>
             </button>
           )}
         </div>

@@ -20,6 +20,12 @@ jobs:
         run: bun run lint
       - name: Frontend unit tests (WebCrypto E2EE & notifications)
         run: bun test
+      - name: Type-check browser tests
+        run: bun run lint:e2e
+      - name: Install Chromium for browser smoke tests
+        run: bunx playwright install --with-deps chromium
+      - name: Browser smoke tests (mocked routes & IndexedDB)
+        run: bun run test:e2e
       - name: Production PWA build
         run: bun run build
       - name: Verify PWA build artifacts

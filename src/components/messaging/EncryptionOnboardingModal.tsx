@@ -1,6 +1,11 @@
 import { AlertTriangle, Check, Copy, Download, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
+  deriveKeyBackupPhase,
+  keyBackupErrorMessage,
+  keyBackupPhaseLabel,
+} from '../../matrix/keyBackupState.ts';
+import {
   restoreKeysWithRecoveryKey,
   setupE2EEBackupAndCrossSigning,
 } from '../../matrix/matrixManager.ts';
@@ -20,6 +25,8 @@ export function EncryptionOnboardingModal({ onClose }: { onClose: () => void }) 
   const [resetCheck2, setResetCheck2] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const backupPhase = deriveKeyBackupPhase(keyBackup);
+  const backupErrorMessage = keyBackupErrorMessage(keyBackup);
 
   if (!client) return null;
 
@@ -152,6 +159,19 @@ export function EncryptionOnboardingModal({ onClose }: { onClose: () => void }) 
             <p className="text-sm font-medium text-[#1C2420] dark:text-[#F1F3F0]">
               Voici votre clé de récupération officielle Matrix. Enregistrez-la maintenant :
             </p>
+            <p className="text-xs text-[#4F5954] dark:text-[#A8B0AB]">
+              Sauvegarde des clés : {keyBackupPhaseLabel(keyBackup)}
+              {backupPhase === 'pending'
+                ? ' — l’envoi asynchrone doit encore être confirmé.'
+                : backupPhase === 'failed' || backupPhase === 'unknown'
+                  ? ' — ne fermez pas cette page avant d’avoir vérifié l’état.'
+                  : ''}
+            </p>
+            {backupErrorMessage && (
+              <p className="text-xs text-[#9E2A2B] dark:text-[#F29C9C]" role="alert">
+                {backupErrorMessage}
+              </p>
+            )}
             <div className="rounded-xl border border-[#D4B483] bg-[#FFF8EB] p-4 font-mono text-sm break-all text-[#5C3D0E] dark:border-[#6B532B] dark:bg-[#2B2214] dark:text-[#F4D9A6]">
               {generatedKey}
             </div>
@@ -201,14 +221,12 @@ export function EncryptionOnboardingModal({ onClose }: { onClose: () => void }) 
               <p className="mt-1">
                 Stockage secret (SSSS) : {keyBackup.secretStorageReady ? 'Actif' : 'Non initialisé'}
               </p>
-              <p className="mt-1">
-                Sauvegarde des clés :{' '}
-                {keyBackup.backupEnabled
-                  ? keyBackup.backupTrusted
-                    ? 'Active et de confiance'
-                    : 'Active (à déverrouiller sur cet appareil)'
-                  : 'Non configurée'}
-              </p>
+              <p className="mt-1">Sauvegarde des clés : {keyBackupPhaseLabel(keyBackup)}</p>
+              {backupErrorMessage && (
+                <p className="mt-1 text-[#9E2A2B] dark:text-[#F29C9C]" role="alert">
+                  {backupErrorMessage}
+                </p>
+              )}
             </div>
 
             <button

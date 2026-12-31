@@ -12,6 +12,7 @@ import {
   saveMatrixSession,
 } from './sessionStore.ts';
 import { clearOfflineCache } from './offlineStore.ts';
+import { buildKeyBackupState } from './keyBackupState.ts';
 import { broadcastTakeoverRequest, tryAcquireCryptoTabLock, type TabLockHandle } from './tabLock.ts';
 import type { KeyBackupState, MatrixDeviceEntry, StoredMatrixSession } from './types.ts';
 
@@ -290,22 +291,37 @@ export async function logoutMatrixSession(options: { clearLocalKeys: boolean }):
 export async function fetchKeyBackupState(client: MatrixClient): Promise<KeyBackupState> {
   const crypto: CryptoApi | undefined = client.getCrypto();
   if (!crypto) {
-    return {
+    return buildKeyBackupState({
       crossSigningReady: false,
       secretStorageReady: false,
-      backupEnabled: false,
       backupVersion: null,
       backupTrusted: false,
-      pendingKeysCount: null,
-    };
+      checked: false,
+    });
   }
 
-  const [crossSigningReady, secretStorageReady, backupVersion, backupInfo] = await Promise.all([
+  const [
+    crossSigningReady,
+    secretStorageReady,
+    backupVersionResult,
+    backupInfoResult,
+  ] = await Promise.all([
     crypto.isCrossSigningReady().catch(() => false),
     crypto.isSecretStorageReady().catch(() => false),
-    crypto.getActiveSessionBackupVersion().catch(() => null),
-    crypto.getKeyBackupInfo().catch(() => null),
+    crypto
+      .getActiveSessionBackupVersion()
+      .then((value) => ({ value, ok: true }))
+      .catch(() => ({ value: null, ok: false })),
+    crypto
+      .getKeyBackupInfo()
+      .then((value) => ({ value, ok: true }))
+      .catch(() => ({ value: null, ok: false })),
   ]);
+  const backupVersion = backupVersionResult.value;
+  const backupInfo = backupInfoResult.value;
+  // A failed lookup is unknown, not proof that no backup exists.
+  const backupChecked =
+    backupVersionResult.ok && (backupVersion !== null || backupInfoResult.ok);
 
   let backupTrusted = false;
   if (backupInfo) {
@@ -313,14 +329,15 @@ export async function fetchKeyBackupState(client: MatrixClient): Promise<KeyBack
     backupTrusted = Boolean(trust?.trusted);
   }
 
-  return {
+  // A snapshot cannot know whether the asynchronous upload queue is empty.
+  // MatrixContext retains event-derived progress when reconciling this value.
+  return buildKeyBackupState({
     crossSigningReady,
     secretStorageReady,
-    backupEnabled: Boolean(backupVersion),
     backupVersion,
     backupTrusted,
-    pendingKeysCount: null,
-  };
+    checked: backupChecked,
+  });
 }
 
 /**
