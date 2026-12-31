@@ -44,7 +44,8 @@
 5. Tester l’envoi, la réception, le déchiffrement et la lecture croisée des messages vocaux, ainsi que la coupure effective du microphone sur mobile.
 6. Définir et tester une procédure de sauvegarde chiffrée hors site ainsi qu’une restauration à blanc ; ne pas confondre restauration PostgreSQL et récupération des clés E2EE.
 7. Confirmer le domaine final, la politique de visibilité des invités et les heures silencieuses avec fuseau horaire par appareil.
-8. Exécuter une nouvelle CI GitHub Actions après publication des correctifs de clôture et conserver le lien du run dans le rapport de clôture.
+8. Conserver le run GitHub Actions du commit de correctifs `4b8548d` (`53033261727`, vert)
+   et exécuter un run distinct pour le commit de finalisation du rapport de clôture.
 
 > **État** : la clôture technique est documentée dans `docs/releases/V1.5_FINAL_VALIDATION.md`.
 > Les validations listées ci-dessus restent nécessaires avant production ; elles ne sont pas

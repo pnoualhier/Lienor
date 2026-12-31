@@ -22,8 +22,9 @@
 
 > 🛡️ **État du projet — clôture de la pré-validation V1.5**
 >
-> La base publiée `38a8569` a une CI GitHub Actions verte. Les correctifs de clôture ont été
-> testés localement et dans un laboratoire Synapse/PostgreSQL/Chromium isolé.
+> La base `38a8569` et le commit de correctifs `4b8548d` ont une CI GitHub Actions verte
+> (runs `53026331749` et `53033261727`). Les correctifs ont été testés localement et dans un
+> laboratoire Synapse/PostgreSQL/Chromium isolé.
 > Les tests unitaires, Playwright avec API mockée et le build ne remplacent pas les validations
 > sur Debian/TLS de production, les appareils Android/iOS physiques, Web Push réel ou l’ACL
 > Matrix par salon. Voir `docs/releases/V1.5_FINAL_VALIDATION.md` pour les preuves et réserves.
@@ -154,8 +155,8 @@ connectent pas à PostgreSQL/Synapse et ne valident pas les notifications Push r
 
 **Résultats de clôture sur l’état local** : `bun test` 27/27, `pytest -q` 70/70,
 TypeScript frontend et tests E2E, Playwright Chromium 9/9 et build PWA réussis.
-La CI de la base `38a8569` est verte (run `53026331749`) ; une nouvelle exécution distante
-est nécessaire après publication des correctifs de clôture.
+La CI du commit de correctifs `4b8548d` est verte (run `53033261727`) ; le commit de
+finalisation de ce rapport aura son propre run distant.
 
 ### Validations restant à exécuter sur une infrastructure réelle
 
