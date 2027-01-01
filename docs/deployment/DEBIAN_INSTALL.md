@@ -15,9 +15,10 @@ Ce guide décrit l’installation complète du socle technique Lienor (frontend 
   autre port applicatif ouvert). Avec Cloudflare Tunnel, ne pas ouvrir ces ports sur la box.
 
 > **Périmètre de ce guide :** les commandes Caddy/TLS ci-dessous décrivent l’accès direct avec IP
-> publique. Un tunnel Cloudflare termine le TLS à un autre niveau et demande une adaptation du
-> reverse proxy local ; cette variante n’est pas validée par les tests du dépôt. Voir la section
-> correspondante du README et la [documentation Cloudflare](https://developers.cloudflare.com/tunnel/concepts/routing/).
+> publique. Pour ne pas ouvrir les ports, voir le
+> [guide Cloudflare Tunnel + Zero Trust](CLOUDFLARE_TUNNEL_ZERO_TRUST.md) : le tunnel termine le TLS
+> à un autre niveau, Caddy doit être adapté et la politique Zero Trust doit être configurée. Cette
+> variante n’est pas validée par les tests du dépôt.
 
 ---
 

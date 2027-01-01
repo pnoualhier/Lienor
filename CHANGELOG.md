@@ -17,8 +17,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   publiée en **release candidate**, sans prétendre valider la production.
 - **Documentation** : README, CONTEXT et guides Debian décrivent l’installation, les prérequis
   Docker/HTTPS et les limites des tests desktop/mobile. La procédure DNS distingue l’accès direct
-  (`A`/`AAAA` + IP publique + ports `80`/`443`) du Cloudflare Tunnel (`CNAME` + cible Cloudflare,
-  reverse proxy à adapter et validation non effectuée).
+  (`A`/`AAAA` + IP publique + ports `80`/`443`) du Cloudflare Tunnel + Zero Trust (`CNAME` + cible
+  Cloudflare, reverse proxy à adapter, politique Access et validation non effectuée). Le guide
+  dédié `docs/deployment/CLOUDFLARE_TUNNEL_ZERO_TRUST.md` détaille la recette et les secrets.
 - **Périmètre** : aucun module applicatif, Matrix/E2EE, notifications ou messages vocaux n’est
   modifié. Le verdict de préparation production reste **FEU ROUGE**.
 

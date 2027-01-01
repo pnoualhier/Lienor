@@ -192,7 +192,7 @@ Pour le sous-domaine `lienor.swinux.ch`, deux architectures sont possibles :
 | Mode | Type d’enregistrement DNS | Valeur à saisir | Ports du serveur |
 | :--- | :--- | :--- | :--- |
 | Serveur avec IP publique | `A` (ou `AAAA` pour IPv6) | IP publique du serveur Debian | `80/tcp` et `443/tcp` accessibles depuis Internet |
-| Cloudflare Tunnel | `CNAME` | cible fournie par Cloudflare pour le tunnel, souvent `UUID.cfargotunnel.com` | pas besoin d’ouvrir ces ports ; adaptation du reverse proxy requise |
+| Cloudflare Tunnel + Zero Trust | `CNAME` | cible fournie par Cloudflare pour le tunnel, souvent `UUID.cfargotunnel.com` | pas besoin d’ouvrir ces ports ; adaptation du reverse proxy et politique Access requises |
 
 **Dans le formulaire de votre fournisseur DNS**, si le champ « Source » ajoute déjà `.swinux.ch`,
 saisissez `lienor` dans « Source ». La « Valeur » dépend du type choisi :
@@ -203,7 +203,7 @@ Accès direct :
   Source: lienor
   Valeur: IP_PUBLIQUE_DU_SERVEUR
 
-Cloudflare Tunnel :
+Cloudflare Tunnel + Zero Trust :
   Type  : CNAME
   Source: lienor
   Valeur: UUID_DU_TUNNEL.cfargotunnel.com
@@ -287,19 +287,29 @@ Une adresse `http://<IP-LAN>:4173` peut servir au débogage statique, mais **ne 
 l’installation PWA, le Service Worker, le microphone ou Web Push : ces fonctions requièrent un contexte
 HTTPS de confiance. Ne pas désactiver la vérification des certificats pour contourner ce point.
 
-##### Variante Cloudflare Tunnel — non validée
+##### Variante Cloudflare Tunnel + Zero Trust — procédure à tester
 
-Un tunnel Cloudflare ne dispense pas d’installer Lienor sur le serveur Debian. Il faut installer
-`cloudflared`, créer un tunnel et associer le *public hostname* `lienor.swinux.ch` à un endpoint
-local accessible par `cloudflared`. Le DNS utilise alors le **CNAME** dont la valeur est la cible
-fournie par Cloudflare, et non l’IP du serveur. Suivre la
-[documentation officielle Cloudflare sur le routage des tunnels](https://developers.cloudflare.com/tunnel/concepts/routing/).
+Pour ne pas ouvrir les ports `80`/`443` sur la box, suivre le
+[guide complet Cloudflare Tunnel + Zero Trust](docs/deployment/CLOUDFLARE_TUNNEL_ZERO_TRUST.md).
+En résumé :
 
-**Limitation importante :** le `Caddyfile` fourni est configuré pour le HTTPS automatique en accès
-direct. Avec un tunnel qui termine TLS chez Cloudflare, le reverse proxy local doit être adapté à
-l’endpoint HTTP/HTTPS choisi. Cette variante n’est pas configurée ni validée par les tests du
-dépôt ; ne pas ouvrir les ports `80` et `443` sur la box dans ce mode et ne pas considérer le
-déploiement tunnel comme validé sans recette séparée.
+1. Installer `cloudflared` sur Debian et créer un tunnel avec une connexion sortante.
+2. Associer `lienor.swinux.ch` au tunnel ; le DNS utilise le **CNAME** vers la cible Cloudflare,
+   pas l’IP du serveur.
+3. Adapter Caddy et Docker Compose : dans ce scénario Cloudflare termine le TLS public et Caddy
+   doit servir le trafic local en HTTP sur une adresse loopback. Le `Caddyfile` direct avec HTTPS
+   automatique ne doit pas être utilisé inchangé.
+4. Créer une application **Zero Trust Access** pour `lienor.swinux.ch`, avec une politique `Allow`
+   limitée aux identités autorisées et MFA si disponible. Protéger tous les chemins API et Matrix.
+5. Tester l’authentification, la synchronisation Matrix/WebSocket, les médias, la PWA et le refus
+   des utilisateurs non autorisés avant toute utilisation.
+
+**Proton VPN ne remplace pas un fournisseur d’identité Zero Trust.** Le protocole WireGuard affiché
+dans le client Proton est une connexion sortante vers Proton, pas un serveur VPN familial. Il n’est
+pas nécessaire de router `cloudflared` à travers Proton.
+
+**Statut :** cette variante est documentée comme procédure de référence, mais n’a pas été exécutée
+ou validée sur un serveur réel. Ne pas désactiver Zero Trust pour contourner un échec de test.
 
 ### 🐍 Backend (Python 3.12+ / pytest)
 
@@ -367,5 +377,6 @@ dans cette clôture.
 - 🗄️ [`docs/database/DATA_MODEL.md`](docs/database/DATA_MODEL.md) — Modèle de données PostgreSQL
 - 🚀 [`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md) — Guide d’installation, vérification & sauvegardes Debian
 - 📦 [`docs/deployment/DEBIAN_PACKAGE.md`](docs/deployment/DEBIAN_PACKAGE.md) — Paquet `.deb` de la release candidate et artefacts PWA
+- ☁️ [`docs/deployment/CLOUDFLARE_TUNNEL_ZERO_TRUST.md`](docs/deployment/CLOUDFLARE_TUNNEL_ZERO_TRUST.md) — Procédure Cloudflare Tunnel + Zero Trust à tester
 - 🧩 [`docs/modules/MODULE_GUIDE.md`](docs/modules/MODULE_GUIDE.md) — Guide de création d’un futur module
 - 👁️ [`docs/modules/PRIVACY_BY_MODULE.md`](docs/modules/PRIVACY_BY_MODULE.md) — Confidentialité réelle par module
