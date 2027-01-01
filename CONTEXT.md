@@ -35,6 +35,7 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 ### Infrastructure Matrix & déploiement
 - **Matrix Synapse** : serveur privé visé, base PostgreSQL 17 dédiée (`synapse_db`, `UTF8` / collations `C`) ; fédération, inscription publique et MSC3916 doivent être vérifiés sur instance réelle.
 - **Reverse Proxy** : Caddy 2 (`HTTPS 443/tcp`, `Permissions-Policy: microphone=(self)` pour les messages vocaux, blocage `403` de `/_synapse/admin/*`).
+- **Accès réseau Debian** : accès direct avec enregistrement DNS `A`/`AAAA`, IP publique et ports `80`/`443`, ou Cloudflare Tunnel avec `CNAME` vers la cible fournie par Cloudflare. Le tunnel nécessite une adaptation du reverse proxy et n’est pas validé ; la procédure est dans le README.
 - **Réseaux Docker** : `lienor_edge`, `lienor_app`, `lienor_db_app` (isolé), `lienor_db_matrix` (isolé), `lienor_egress` (bridge Docker classique, sans allowlist HTTPS).
 
 ---

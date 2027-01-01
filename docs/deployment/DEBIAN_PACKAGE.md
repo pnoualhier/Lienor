@@ -25,8 +25,9 @@ Il ne contient ni `.env` réel, ni clé de signature Synapse, ni base de donnée
 
 - Debian 12 ou 13 avec `sudo` ;
 - Docker Engine et Docker Compose v2 installés selon [`DEBIAN_INSTALL.md`](DEBIAN_INSTALL.md) ;
-- un domaine DNS de test pointant vers le serveur et les ports `80/tcp` et `443/tcp` accessibles
-  pour le déploiement HTTPS complet.
+- un domaine DNS de test. En accès direct, un enregistrement `A`/`AAAA` vers l’IP publique et les
+  ports `80/tcp` et `443/tcp` accessibles ; avec Cloudflare Tunnel, un `CNAME` vers la cible
+  fournie par Cloudflare et une adaptation du reverse proxy (variante non validée, voir le README).
 
 Le paquet n’installe pas Docker et ne démarre aucun service automatiquement.
 

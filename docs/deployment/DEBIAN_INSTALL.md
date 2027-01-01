@@ -7,9 +7,17 @@ Ce guide décrit l’installation complète du socle technique Lienor (frontend 
 ## 1. Prérequis
 
 - Serveur Debian 12 ou 13 (recommandé : 2–4 vCPU, 8 Go de RAM, 40+ Go SSD).
-- Un nom de domaine pointant vers l’IP publique du serveur (enregistrement DNS `A` et éventuellement `AAAA`), **figé définitivement** (le stockage `IndexedDB` PWA dépend de l’origine exacte).
+- Un nom de domaine de test. En accès direct, un enregistrement DNS `A` (et éventuellement `AAAA`)
+  pointant vers l’IP publique du serveur, **figé définitivement** (le stockage `IndexedDB` PWA dépend
+  de l’origine exacte). Avec Cloudflare Tunnel, voir la variante non validée documentée dans le README.
 - Accès SSH par clé publique (utilisateur non-root avec `sudo`).
-- Ports `80/tcp` et `443/tcp` accessibles depuis Internet (et aucun autre port applicatif ouvert).
+- En accès direct uniquement : ports `80/tcp` et `443/tcp` accessibles depuis Internet (et aucun
+  autre port applicatif ouvert). Avec Cloudflare Tunnel, ne pas ouvrir ces ports sur la box.
+
+> **Périmètre de ce guide :** les commandes Caddy/TLS ci-dessous décrivent l’accès direct avec IP
+> publique. Un tunnel Cloudflare termine le TLS à un autre niveau et demande une adaptation du
+> reverse proxy local ; cette variante n’est pas validée par les tests du dépôt. Voir la section
+> correspondante du README et la [documentation Cloudflare](https://developers.cloudflare.com/tunnel/concepts/routing/).
 
 ---
 

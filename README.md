@@ -181,23 +181,103 @@ ne pas ouvrir `index.html` en `file://`.
 
 #### Stack complète pour desktop et mobile
 
-Prévoir une machine Debian avec Docker Compose, un domaine DNS pointant vers elle et les ports
-`80/tcp` et `443/tcp` accessibles. Utiliser un domaine et des comptes de **test**, jamais des
-données familiales réelles :
+Lienor s’installe sur un **serveur Debian 12 ou 13** avec Docker Compose. Le serveur exécute le
+frontend PWA, FastAPI, Matrix Synapse, les deux bases PostgreSQL et Caddy ; le téléphone n’héberge
+pas ces services. Utiliser un domaine et des comptes de **test**, jamais des données familiales réelles.
 
-```bash
-chmod +x deploy/scripts/init-env.sh deploy/scripts/verify-stack.sh
-./deploy/scripts/init-env.sh <domaine-de-test> <email-de-test>
-./deploy/scripts/init-env.sh --check
-docker compose up -d --build
-./deploy/scripts/verify-stack.sh
+##### 1. Choisir le mode réseau et créer l’enregistrement DNS
+
+Pour le sous-domaine `lienor.swinux.ch`, deux architectures sont possibles :
+
+| Mode | Type d’enregistrement DNS | Valeur à saisir | Ports du serveur |
+| :--- | :--- | :--- | :--- |
+| Serveur avec IP publique | `A` (ou `AAAA` pour IPv6) | IP publique du serveur Debian | `80/tcp` et `443/tcp` accessibles depuis Internet |
+| Cloudflare Tunnel | `CNAME` | cible fournie par Cloudflare pour le tunnel, souvent `UUID.cfargotunnel.com` | pas besoin d’ouvrir ces ports ; adaptation du reverse proxy requise |
+
+**Dans le formulaire de votre fournisseur DNS**, si le champ « Source » ajoute déjà `.swinux.ch`,
+saisissez `lienor` dans « Source ». La « Valeur » dépend du type choisi :
+
+```text
+Accès direct :
+  Type  : A
+  Source: lienor
+  Valeur: IP_PUBLIQUE_DU_SERVEUR
+
+Cloudflare Tunnel :
+  Type  : CNAME
+  Source: lienor
+  Valeur: UUID_DU_TUNNEL.cfargotunnel.com
 ```
 
-Suivre ensuite la création du compte propriétaire et du compte technique Matrix dans
-[`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md). Le fichier `.env`
-généré contient des secrets : droits `600`, ne jamais le committer.
+`IP_PUBLIQUE_DU_SERVEUR` et `UUID_DU_TUNNEL` sont des emplacements à remplacer, pas des valeurs à
+copier littéralement. **Un CNAME ne pointe pas vers une IP** : pour une IP directe, choisissez `A`.
+La cible exacte du tunnel est celle affichée par Cloudflare lors de la création du *public hostname*.
+En accès direct, il faut aussi rediriger les ports `80` et `443` de la box/routeur vers l’IP locale du
+serveur Debian si cette redirection n’est pas déjà faite par l’hébergeur.
 
-Sur mobile, ouvrir `https://<domaine-de-test>` :
+##### 2. Préparer le serveur Debian
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y ca-certificates curl gnupg git openssl python3 python3-venv ufw
+```
+
+Installez ensuite **Docker Engine et Docker Compose v2** en suivant la
+[section 3 du guide Debian](docs/deployment/DEBIAN_INSTALL.md#3-installation-de-docker-engine-et-docker-compose),
+puis vérifiez :
+
+```bash
+docker --version
+docker compose version
+```
+
+Pour l’accès direct, vérifiez aussi que le DNS répond avec l’IP publique attendue :
+
+```bash
+dig +short lienor.swinux.ch
+```
+
+##### 3. Installer le paquet Debian
+
+Sur le serveur Debian, téléchargez le `.deb`, le ZIP PWA et `SHA256SUMS` dans le même dossier,
+puis exécutez :
+
+```bash
+sha256sum -c SHA256SUMS
+sudo apt install ./lienor_1.5.0-rc1_all.deb
+```
+
+Le paquet installe le bundle sous `/opt/lienor` et la commande `lienor`. Il n’installe pas Docker
+et ne démarre aucun service automatiquement.
+
+##### 4. Initialiser et démarrer Lienor
+
+Remplacez l’adresse e-mail d’exemple par une adresse valide que vous contrôlez :
+
+```bash
+sudo lienor init lienor.swinux.ch admin@swinux.ch
+sudo lienor check
+sudo lienor up
+sudo lienor status
+```
+
+`lienor init` génère `/opt/lienor/.env` avec des droits `600` et ne l’écrase pas s’il existe déjà.
+Ne jamais committer ce fichier ni afficher ses secrets. `lienor up` construit et démarre la stack
+Docker Compose.
+
+Suivez ensuite la [section 6 du guide Debian](docs/deployment/DEBIAN_INSTALL.md#6-initialisation-du-premier-compte-propriétaire-owner-et-passerelle-matrix)
+pour créer le compte technique Matrix et le premier compte propriétaire. Ne partagez jamais le
+jeton d’administration Matrix dans un rapport, un commit ou un journal public.
+
+Une fois les services sains et le DNS/TLS opérationnels, lancez :
+
+```bash
+sudo lienor verify
+```
+
+##### 5. Tester depuis desktop et mobile
+
+Ouvrez **https://lienor.swinux.ch** :
 
 - Android : Chrome → installer l’application depuis le navigateur ;
 - iPhone/iPad : Safari → Partager → « Sur l’écran d’accueil » ; Web Push nécessite une version
@@ -206,6 +286,20 @@ Sur mobile, ouvrir `https://<domaine-de-test>` :
 Une adresse `http://<IP-LAN>:4173` peut servir au débogage statique, mais **ne suffit pas** pour
 l’installation PWA, le Service Worker, le microphone ou Web Push : ces fonctions requièrent un contexte
 HTTPS de confiance. Ne pas désactiver la vérification des certificats pour contourner ce point.
+
+##### Variante Cloudflare Tunnel — non validée
+
+Un tunnel Cloudflare ne dispense pas d’installer Lienor sur le serveur Debian. Il faut installer
+`cloudflared`, créer un tunnel et associer le *public hostname* `lienor.swinux.ch` à un endpoint
+local accessible par `cloudflared`. Le DNS utilise alors le **CNAME** dont la valeur est la cible
+fournie par Cloudflare, et non l’IP du serveur. Suivre la
+[documentation officielle Cloudflare sur le routage des tunnels](https://developers.cloudflare.com/tunnel/concepts/routing/).
+
+**Limitation importante :** le `Caddyfile` fourni est configuré pour le HTTPS automatique en accès
+direct. Avec un tunnel qui termine TLS chez Cloudflare, le reverse proxy local doit être adapté à
+l’endpoint HTTP/HTTPS choisi. Cette variante n’est pas configurée ni validée par les tests du
+dépôt ; ne pas ouvrir les ports `80` et `443` sur la box dans ce mode et ne pas considérer le
+déploiement tunnel comme validé sans recette séparée.
 
 ### 🐍 Backend (Python 3.12+ / pytest)
 
@@ -243,18 +337,12 @@ verdict les plus récents sont dans [`docs/releases/V1.5_FINAL_PRODUCTION_READIN
 
 ## 🐧 Déploiement sur Debian
 
-Consultez le guide complet : **[`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md)**.
-Les dumps et restaurations ont été testés dans des bases Docker isolées ; le déploiement
-Debian/TLS réel et l’automatisation des sauvegardes hors site restent à valider. Aucun
-script de sauvegarde automatisé n’est implémenté dans cette clôture.
-
-```bash
-chmod +x deploy/scripts/init-env.sh deploy/scripts/verify-stack.sh
-./deploy/scripts/init-env.sh lienor.votredomaine.tld admin@votredomaine.tld
-./deploy/scripts/init-env.sh --check
-docker compose up -d --build
-./deploy/scripts/verify-stack.sh
-```
+Consultez la procédure complète dans la section **« Stack complète pour desktop et mobile »**
+ci-dessus, ainsi que le **[guide Debian](docs/deployment/DEBIAN_INSTALL.md)** et le
+[guide du paquet `.deb`](docs/deployment/DEBIAN_PACKAGE.md). Les dumps et restaurations ont été
+testés dans des bases Docker isolées ; le déploiement Debian/TLS réel et l’automatisation des
+sauvegardes hors site restent à valider. Aucun script de sauvegarde automatisé n’est implémenté
+dans cette clôture.
 
 > ⚠️ **Clés privées E2EE** : elles ne quittent jamais les appareils des membres. Pensez à conserver votre **clé de récupération base58** dans un gestionnaire de mots de passe hors ligne.
 

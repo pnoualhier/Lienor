@@ -15,8 +15,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - **Artefacts de test** : ajout de l’archive PWA `lienor-pwa-1.5.0-rc1.zip`, des sommes SHA-256 et
   du script reproductible `deploy/scripts/build-release.sh`. La release GitHub `v1.5.0-rc1` est
   publiée en **release candidate**, sans prétendre valider la production.
-- **Documentation** : README, CONTEXT et guide `docs/deployment/DEBIAN_PACKAGE.md` décrivent
-  l’installation, les prérequis Docker/HTTPS et les limites des tests desktop/mobile.
+- **Documentation** : README, CONTEXT et guides Debian décrivent l’installation, les prérequis
+  Docker/HTTPS et les limites des tests desktop/mobile. La procédure DNS distingue l’accès direct
+  (`A`/`AAAA` + IP publique + ports `80`/`443`) du Cloudflare Tunnel (`CNAME` + cible Cloudflare,
+  reverse proxy à adapter et validation non effectuée).
 - **Périmètre** : aucun module applicatif, Matrix/E2EE, notifications ou messages vocaux n’est
   modifié. Le verdict de préparation production reste **FEU ROUGE**.
 
