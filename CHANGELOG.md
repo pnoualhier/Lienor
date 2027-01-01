@@ -20,6 +20,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   (`A`/`AAAA` + IP publique + ports `80`/`443`) du Cloudflare Tunnel + Zero Trust (`CNAME` + cible
   Cloudflare, reverse proxy à adapter, politique Access et validation non effectuée). Le guide
   dédié `docs/deployment/CLOUDFLARE_TUNNEL_ZERO_TRUST.md` détaille la recette et les secrets.
+- **Synchronisation de publication** : le guide Cloudflare Tunnel + Zero Trust est publié dans le
+  commit `10dfb68`, avec la CI `53197510371` verte (quatre jobs). La release candidate
+  `v1.5.0-rc1` reste associée au commit `c5ca01f` ; ses artefacts ne sont pas reconstruits par cette
+  synchronisation documentaire.
 - **Périmètre** : aucun module applicatif, Matrix/E2EE, notifications ou messages vocaux n’est
   modifié. Le verdict de préparation production reste **FEU ROUGE**.
 

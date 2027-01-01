@@ -22,8 +22,10 @@
 
 > 🛡️ **État du projet — V1.5, préparation à la production**
 >
-> Le commit publié `0386e8a` est vert sur la CI GitHub Actions (run `53044190361`, quatre jobs).
-> Les correctifs de clôture `4b8548d` et les runs précédents restent documentés dans le changelog.
+> Le guide Cloudflare Tunnel + Zero Trust (`10dfb68`) est vert sur la CI GitHub Actions
+> (run `53197510371`, quatre jobs). La release candidate `v1.5.0-rc1` reste associée au commit
+> `c5ca01f`. Les correctifs de clôture `4b8548d` et les runs précédents restent documentés dans
+> le changelog.
 > Les tests unitaires, Playwright avec API mockée et le build ne remplacent pas les validations
 > sur Debian/TLS de production, les appareils Android/iOS physiques, Web Push réel ou l’ACL
 > Matrix par salon. Le [rapport de préparation production](docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md)
