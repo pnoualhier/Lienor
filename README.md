@@ -153,7 +153,7 @@ application native desktop. Ces artefacts sont des supports de test, pas une val
 Après avoir téléchargé les artefacts de la release, depuis le répertoire contenant le `.deb` :
 
 ```bash
-sudo apt install ./lienor_1.5.0~rc1_all.deb
+sudo apt install ./lienor_1.5.0-rc1_all.deb
 sudo lienor init <domaine-de-test> <email-de-test>
 sudo lienor up
 sudo lienor verify

@@ -2,7 +2,7 @@
 
 La release candidate **`v1.5.0-rc1`** fournit deux artefacts de test :
 
-- `lienor_1.5.0~rc1_all.deb` : bundle Debian installable sous `/opt/lienor` ;
+- `lienor_1.5.0-rc1_all.deb` : bundle Debian installable sous `/opt/lienor` ;
 - `lienor-pwa-1.5.0-rc1.zip` : build PWA autonome à déposer derrière un serveur HTTPS.
 
 Le paquet n’est **ni un APK, ni une application native desktop**. Il ne valide pas non plus un
@@ -36,7 +36,7 @@ Télécharger les artefacts depuis la [release GitHub `v1.5.0-rc1`](https://gith
 puis, depuis le répertoire qui contient le `.deb` :
 
 ```bash
-sudo apt install ./lienor_1.5.0~rc1_all.deb
+sudo apt install ./lienor_1.5.0-rc1_all.deb
 sudo lienor init lienor-test.votredomaine.tld admin@votredomaine.tld
 sudo lienor up
 sudo lienor verify

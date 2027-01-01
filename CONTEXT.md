@@ -81,7 +81,7 @@ Ce document résume le contexte technique actuel de **Lienor** afin de faciliter
 - **CI distante** : le commit publié `0386e8a` est vert avec le run `53044190361` (quatre jobs). Les runs `53033261727` (`4b8548d`), `53033466906` (`aa12242`) et `53026331749` (base `38a8569`) sont également verts.
 - **Validation de production** : le [rapport le plus récent](docs/releases/V1.5_FINAL_PRODUCTION_READINESS.md) conserve le verdict **FEU ROUGE**. Les validations physiques Android/iOS, Debian/TLS réel, Web Push réel, parcours vocal complet et sauvegardes hors site ne sont pas effectués. Le déclencheur serveur Matrix → Web Push est absent du dépôt inspecté ; l’ACL média Synapse est analysée dans `docs/security/SYNAPSE_MEDIA_ACL_ANALYSIS.md`.
 - **Outils de test** : le build PWA est dans `dist/` et peut être servi avec `bun run preview --host 127.0.0.1 --port 4173 --strictPort`. Le preview statique ne démarre pas le backend. Pour mobile, utiliser une stack complète en HTTPS.
-- **Release candidate `v1.5.0-rc1`** : le paquet `lienor_1.5.0~rc1_all.deb` installe le bundle sous `/opt/lienor` avec le wrapper `/usr/bin/lienor` ; l’archive `lienor-pwa-1.5.0-rc1.zip` contient le build PWA. Le paquet ne fournit ni APK ni application native desktop et ne change pas le verdict **FEU ROUGE**. Voir `docs/deployment/DEBIAN_PACKAGE.md`.
+- **Release candidate `v1.5.0-rc1`** : le paquet `lienor_1.5.0-rc1_all.deb` installe le bundle sous `/opt/lienor` avec le wrapper `/usr/bin/lienor` ; l’archive `lienor-pwa-1.5.0-rc1.zip` contient le build PWA. Le paquet ne fournit ni APK ni application native desktop et ne change pas le verdict **FEU ROUGE**. Voir `docs/deployment/DEBIAN_PACKAGE.md`.
 
 ---
 

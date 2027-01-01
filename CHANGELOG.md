@@ -9,7 +9,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Release candidate Debian et PWA
 
-- **Paquet `.deb`** : ajout d’un bundle installable `lienor_1.5.0~rc1_all.deb` sous `/opt/lienor`,
+- **Paquet `.deb`** : ajout d’un bundle installable `lienor_1.5.0-rc1_all.deb` sous `/opt/lienor`,
   avec le wrapper `/usr/bin/lienor` pour initialiser, démarrer, vérifier et prévisualiser la stack.
   Le paquet ne contient aucun `.env` réel, aucune clé de signature et aucune donnée utilisateur.
 - **Artefacts de test** : ajout de l’archive PWA `lienor-pwa-1.5.0-rc1.zip`, des sommes SHA-256 et

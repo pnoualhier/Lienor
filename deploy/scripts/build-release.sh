@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-DEB_VERSION="${DEB_VERSION:-1.5.0~rc1}"
+DEB_VERSION="${DEB_VERSION:-1.5.0-rc1}"
 RELEASE_VERSION="${RELEASE_VERSION:-1.5.0-rc1}"
 OUT_DIR="${RELEASE_OUT:-/tmp/lienor-release-${RELEASE_VERSION}}"
 DEB_FILE="$OUT_DIR/lienor_${DEB_VERSION}_all.deb"
