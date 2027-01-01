@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Lienor — wrapper installed by the Debian package.
+ROOT="/opt/lienor"
+
+usage() {
+  cat <<'EOF'
+Usage : sudo lienor <commande> [options]
+
+  init <domaine> <email>  Génère .env et la configuration Synapse
+  check [fichier_env]     Vérifie la configuration sans afficher les secrets
+  up [services...]        Construit et démarre la stack Docker Compose
+  down [services...]      Arrête la stack Docker Compose
+  restart [services...]   Redémarre les services
+  status [services...]    Affiche l’état des conteneurs
+  logs [services...]      Suit les journaux (100 dernières lignes)
+  verify                  Vérifie le déploiement
+  preview                 Sert dist/ sur 127.0.0.1:4173 (interface seule)
+  help                    Affiche cette aide
+EOF
+}
+
+command_name="${1:-help}"
+if (( $# > 0 )); then
+  shift
+fi
+
+if [[ "$command_name" == "help" || "$command_name" == "--help" || "$command_name" == "-h" ]]; then
+  usage
+  exit 0
+fi
+
+if [[ ! -d "$ROOT" ]]; then
+  echo "Erreur : le bundle Lienor est absent de $ROOT." >&2
+  exit 1
+fi
+
+cd "$ROOT"
+
+case "$command_name" in
+  init)
+    exec ./deploy/scripts/init-env.sh "$@"
+    ;;
+  check)
+    exec ./deploy/scripts/init-env.sh --check "${1:-.env}"
+    ;;
+  up)
+    exec docker compose up -d --build "$@"
+    ;;
+  down)
+    exec docker compose down "$@"
+    ;;
+  restart)
+    exec docker compose restart "$@"
+    ;;
+  status)
+    exec docker compose ps "$@"
+    ;;
+  logs)
+    exec docker compose logs -f --tail=100 "$@"
+    ;;
+  verify)
+    exec ./deploy/scripts/verify-stack.sh "$@"
+    ;;
+  preview)
+    if [[ ! -f "$ROOT/dist/index.html" ]]; then
+      echo "Erreur : le build PWA dist/index.html est absent." >&2
+      exit 1
+    fi
+    exec python3 -m http.server 4173 --bind 127.0.0.1 --directory "$ROOT/dist"
+    ;;
+  *)
+    echo "Erreur : commande inconnue : $command_name" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

@@ -5,6 +5,21 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [Non publié] — 2027-01-01
+
+### Release candidate Debian et PWA
+
+- **Paquet `.deb`** : ajout d’un bundle installable `lienor_1.5.0~rc1_all.deb` sous `/opt/lienor`,
+  avec le wrapper `/usr/bin/lienor` pour initialiser, démarrer, vérifier et prévisualiser la stack.
+  Le paquet ne contient aucun `.env` réel, aucune clé de signature et aucune donnée utilisateur.
+- **Artefacts de test** : ajout de l’archive PWA `lienor-pwa-1.5.0-rc1.zip`, des sommes SHA-256 et
+  du script reproductible `deploy/scripts/build-release.sh`. La release GitHub `v1.5.0-rc1` est
+  publiée en **release candidate**, sans prétendre valider la production.
+- **Documentation** : README, CONTEXT et guide `docs/deployment/DEBIAN_PACKAGE.md` décrivent
+  l’installation, les prérequis Docker/HTTPS et les limites des tests desktop/mobile.
+- **Périmètre** : aucun module applicatif, Matrix/E2EE, notifications ou messages vocaux n’est
+  modifié. Le verdict de préparation production reste **FEU ROUGE**.
+
 ## [Non publié] — 2026-12-31
 
 ### Clôture de pré-validation V1.5 et préparation à la production
@@ -31,9 +46,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - **Nouveaux documents** : grilles Android/iOS, recette Debian/TLS et sauvegardes, validation Web
   Push, validation des messages vocaux, analyse ACL Synapse et rapport final de préparation à la
   production.
-- **Artefacts de test** : le build PWA est produit dans `dist/`, avec preview HTTP et Chromium
-  vérifiés. Aucun de ces artefacts — release GitHub, `.deb` ou APK — n’est fourni ; le preview
-  statique ne remplace pas la stack complète.
+- **Artefacts de test (état à cette date)** : le build PWA est produit dans `dist/`, avec preview
+  HTTP et Chromium vérifiés. À cette étape, aucune release GitHub, `.deb` ou APK n’était fourni ;
+  le preview statique ne remplace pas la stack complète. La release candidate décrite dans la
+  section du 2027-01-01 ajoute ensuite le `.deb` et l’archive PWA.
 - **Mise à jour documentaire courante** : alignement du `README.md`, de `CONTEXT.md` et de ce
   changelog sur les commits, les runs et les limites de validation publiés, sans modification
   applicative.

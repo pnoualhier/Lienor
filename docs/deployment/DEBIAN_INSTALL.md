@@ -77,6 +77,11 @@ docker compose version
 
 ## 4. Récupération du projet et initialisation sécurisée
 
+> **Alternative avec le paquet Debian** : la release candidate `v1.5.0-rc1` fournit un `.deb`
+> qui installe ce bundle sous `/opt/lienor` et le wrapper `lienor`. Voir
+> [`DEBIAN_PACKAGE.md`](DEBIAN_PACKAGE.md) pour les commandes et les limites. Le paquet ne
+> remplace pas les prérequis Docker Compose, TLS et les validations réelles de production.
+
 ```bash
 sudo mkdir -p /opt/lienor
 sudo chown "$USER":"$USER" /opt/lienor

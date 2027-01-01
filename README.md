@@ -143,9 +143,26 @@ Les tests de routes utilisent une API mockée ; ils ne remplacent pas un test Ma
 
 ### Tester Lienor sur desktop ou mobile
 
-Le dépôt ne fournit **ni release GitHub, ni paquet `.deb`, ni APK**. Le support de test
-fourni est la **PWA web**, construite dans `dist/`. Une PWA ne remplace pas un paquet natif
-et nécessite un serveur HTTP(S) pour être chargée.
+La release candidate [`v1.5.0-rc1`](https://github.com/pnoualhier/Lienor/releases/tag/v1.5.0-rc1)
+fournit un paquet Debian (`.deb`) et une archive PWA (`.zip`). Le paquet installe le bundle
+Docker Compose sous `/opt/lienor` et un wrapper `lienor` ; il ne s’agit ni d’un APK ni d’une
+application native desktop. Ces artefacts sont des supports de test, pas une validation de production.
+
+#### Paquet Debian (`.deb`)
+
+Après avoir téléchargé les artefacts de la release, depuis le répertoire contenant le `.deb` :
+
+```bash
+sudo apt install ./lienor_1.5.0~rc1_all.deb
+sudo lienor init <domaine-de-test> <email-de-test>
+sudo lienor up
+sudo lienor verify
+```
+
+Le paquet n’installe pas Docker et ne démarre aucun service automatiquement. Prérequis et
+détails de sécurité : [`docs/deployment/DEBIAN_PACKAGE.md`](docs/deployment/DEBIAN_PACKAGE.md).
+Pour tester seulement l’interface sur desktop, utiliser `sudo lienor preview` puis
+**http://127.0.0.1:4173/**.
 
 #### Aperçu statique sur desktop — interface seule
 
@@ -261,5 +278,6 @@ docker compose up -d --build
 - 🔐 [`docs/encryption/E2EE_DESIGN.md`](docs/encryption/E2EE_DESIGN.md) — Conception E2EE (Rust Crypto, IndexedDB, SSSS)
 - 🗄️ [`docs/database/DATA_MODEL.md`](docs/database/DATA_MODEL.md) — Modèle de données PostgreSQL
 - 🚀 [`docs/deployment/DEBIAN_INSTALL.md`](docs/deployment/DEBIAN_INSTALL.md) — Guide d’installation, vérification & sauvegardes Debian
+- 📦 [`docs/deployment/DEBIAN_PACKAGE.md`](docs/deployment/DEBIAN_PACKAGE.md) — Paquet `.deb` de la release candidate et artefacts PWA
 - 🧩 [`docs/modules/MODULE_GUIDE.md`](docs/modules/MODULE_GUIDE.md) — Guide de création d’un futur module
 - 👁️ [`docs/modules/PRIVACY_BY_MODULE.md`](docs/modules/PRIVACY_BY_MODULE.md) — Confidentialité réelle par module
